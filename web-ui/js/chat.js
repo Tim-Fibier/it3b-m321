@@ -27,3 +27,29 @@ export function rememberMessage(roomState, message) {
     roomState.lastEventId = message.id;
     return true;
 }
+
+// Nimmt ein Ereignis aus dem Stream an. Liefert die Nachricht, wenn sie neu
+// ist und angezeigt werden soll, sonst null: bei einer schon angezeigten
+// Nachricht oder bei data, das kein JSON ist.
+export function acceptStreamEvent(roomState, event) {
+    const message = parseMessage(event.data);
+    if (message === null) {
+        return null;
+    }
+    const isNew = rememberMessage(roomState, message);
+    if (!isNew) {
+        return null;
+    }
+    return message;
+}
+
+// Liest die Nachricht aus dem data-Feld. Kaputtes JSON darf die Leseschleife
+// nicht beenden: Die Nachricht wird übersprungen, der Stream läuft weiter.
+function parseMessage(data) {
+    try {
+        return JSON.parse(data);
+    } catch (error) {
+        console.warn('Ereignis ohne gültiges JSON übersprungen', error);
+        return null;
+    }
+}

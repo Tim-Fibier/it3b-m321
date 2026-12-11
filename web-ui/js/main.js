@@ -2,9 +2,10 @@
 import { ROOMS, findRoom } from './rooms.js';
 import { getSenderId, validateEntry } from './identity.js';
 import { ApiError, fetchHistory, sendMessage } from './api.js';
-import { createRoomState, rememberMessage } from './chat.js';
+import { acceptStreamEvent, createRoomState, rememberMessage } from './chat.js';
 import { createMessageElement } from './render.js';
 import { setupComposer } from './composer.js';
+import { openStream } from './stream.js';
 
 // Der Zustand dieses Tabs: wer schreibt und in welchem Raum.
 const session = {
@@ -84,14 +85,39 @@ function showChatScreen() {
     composerElements.input.focus();
 }
 
-// Betritt einen Raum: leert die Liste, setzt den Titel und lädt den Verlauf.
-function enterRoom(roomId) {
+// Betritt einen Raum: leert die Liste, setzt den Titel, lädt den Verlauf
+// und öffnet danach den Stream. Erst der Verlauf, damit der Stream mit
+// dessen neuester Nachricht als Cursor nachholen kann, was dazwischen kam.
+async function enterRoom(roomId) {
     session.room = findRoom(roomId);
     session.roomState = createRoomState(roomId);
     roomTitle.textContent = session.room.name;
     messageList.replaceChildren();
     historyNotice.textContent = '';
-    loadHistory(session.roomState);
+    await loadHistory(session.roomState);
+    connectStream(session.roomState);
+}
+
+// Öffnet den Stream mit dem Cursor als Last-Event-ID. Endet oder bricht der
+// Stream ab, steht das vorerst nur in der Konsole; Statusanzeige und
+// Neuverbindung kommen in Schritt 11.
+async function connectStream(roomState) {
+    const onEvent = (event) => handleStreamEvent(roomState, event);
+    try {
+        await openStream(roomState.roomId, roomState.lastEventId, onEvent);
+        console.info('Stream vom Server beendet');
+    } catch (error) {
+        console.warn('Stream unterbrochen', error);
+    }
+}
+
+// Zeigt eine Nachricht aus dem Stream an, wenn sie neu ist. Eine schon
+// angezeigte (z. B. aus dem Verlauf nachgeholt) filtert acceptStreamEvent.
+function handleStreamEvent(roomState, event) {
+    const message = acceptStreamEvent(roomState, event);
+    if (message !== null) {
+        appendMessage(message);
+    }
 }
 
 // Lädt den Verlauf und zeigt ihn an, älteste oben. Schlägt das fehl, bleibt
@@ -105,16 +131,21 @@ async function loadHistory(roomState) {
     }
 }
 
-// Hängt Nachrichten unten an die Liste an, jede nur einmal, und scrollt ans
-// Ende, damit die neueste sichtbar ist.
+// Zeigt die Nachrichten aus dem Verlauf an, jede nur einmal.
 function showMessages(roomState, messages) {
     for (const message of messages) {
         const isNew = rememberMessage(roomState, message);
         if (isNew) {
-            const element = createMessageElement(message, session.senderId);
-            messageList.appendChild(element);
+            appendMessage(message);
         }
     }
+}
+
+// Hängt eine Nachricht unten an die Liste an und scrollt ans Ende, damit
+// die neueste sichtbar ist.
+function appendMessage(message) {
+    const element = createMessageElement(message, session.senderId);
+    messageList.appendChild(element);
     messageList.scrollTop = messageList.scrollHeight;
 }
 

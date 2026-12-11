@@ -384,7 +384,18 @@ Cursor ist danach die ID der letzten Nachricht. Im Browser: zwei Tabs mit zwei N
 Raum, je drei Nachrichten → jede erscheint im anderen Tab in unter 2 s, genau einmal, eigene rechts
 (A4, A5).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `await loadHistory` vor `connectStream`,
+damit der Cursor die neueste Nachricht des Verlaufs ist; ohne `await` wäre er immer leer, und
+Nachrichten zwischen Verlauf und Stream fehlten. Ohne Cursor fehlt der Header ganz, weil ein leerer
+Wert keine UUID ist und 400 ergäbe. `TextDecoder` mit `stream: true` hält ein Zeichen zurück,
+dessen Bytes auf zwei Stücke verteilt sind (`C3 BC` für «ü»). Korrigiert: Ein neuer Test brach den
+Test-Stream mit `controller.error()` ab, was auch die wartenden Stücke verwarf; er liefert jetzt
+pro Lesen ein Stück. Abweichung vom Plan: «ein Element» prüft der Test ohne DOM über
+`acceptStreamEvent`, das bei einer bekannten ID `null` liefert. Gegenprobe: ohne die Prüfung
+`isNew` scheitern 2 Tests. Ergebnis: 47 von 47 Tests grün. Im Browser senden Anna und Ben in Raum 2
+abwechselnd je 3 Nachrichten; jede erscheint im anderen Tab nach 9 bis 27 ms, in beiden Tabs genau
+einmal, eigene rechts (A4, A5). Nach dem Neuladen hat Ben jede Nachricht einmal, und eine weitere
+kommt live.
 
 ---
 

@@ -50,8 +50,8 @@ export async function sendMessage(message, fetchFunction = fetch) {
 
 // Führt den Aufruf aus und macht aus einem Netzfehler einen ApiError.
 // fetch selbst wirft nur, wenn gar keine Antwort kommt; ein 502 oder 503 ist
-// für fetch eine normale Antwort.
-async function callServer(fetchFunction, url, options) {
+// für fetch eine normale Antwort. Exportiert, weil auch stream.js sie braucht.
+export async function callServer(fetchFunction, url, options) {
     try {
         return await fetchFunction(url, options);
     } catch (error) {
