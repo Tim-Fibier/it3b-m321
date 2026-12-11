@@ -1,5 +1,6 @@
-# Ausbaustufe 3: Broker, chat-service mit Live-Zustellung, PostgreSQL und batch-writer.
-# Keycloak und web-gateway kommen in den folgenden Schritten dazu.
+# Ausbaustufe 4: Broker, chat-service mit Live-Zustellung und Verlauf, PostgreSQL,
+# batch-writer und gateway (nginx) mit der Chat-Oberfläche unter http://localhost:8080.
+# Keycloak kommt in einem folgenden Schritt dazu.
 services:
 
   rabbitmq:

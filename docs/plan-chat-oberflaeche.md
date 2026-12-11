@@ -554,7 +554,19 @@ entfernter Kommentar über `formatTime` und `innerHTML` in `render.js` lassen je
 
 **Test:** README gelesen; `git ls-files | grep -E 'node_modules|^\.env$'` liefert nichts (A13, A14).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Der chat-service wird in der ersten Stufe
+seines Dockerfiles mit Maven gebaut, `npm ci` und die UI-Tests laufen im Test-Container; die
+Oberfläche braucht keinen Build, weil der Browser die ES-Module über `type="module"` selbst lädt und
+nginx die Dateien nur ausliefert. `node_modules` steht in `.gitignore` und `.dockerignore` für
+Rechner, auf denen jemand doch `npm install` ausführt; ergänzt: `.dockerignore` hält es auch aus dem
+Build-Kontext, den Docker vor jedem Build ganz an den Daemon schickt. Ergebnis: Das README hat einen
+Abschnitt zum Start mit nur Docker und zum Testbefehl; die Tabelle «Stand» führt gateway (nginx
+1.27) und Web-UI (Vanilla JavaScript statt React, mit Link auf die Begründung in der
+Spezifikation) als vorhanden. Der Kopf von `docker-compose.yml` sagt «Ausbaustufe 4»;
+`docker compose config` ist gültig. Der `curl`-Befehl aus dem README liefert `:verbunden`.
+`.env.example` bleibt unverändert, weil es keine neuen Variablen gibt. `git ls-files` findet weder
+`.env` noch `node_modules` (A13, A14). Zusätzlich: Titel und Klon-Adresse im README zeigten aus der
+Vorlage noch auf IT3c und `it3c-m321`, jetzt auf IT3b und `it3b-m321`. Am Code nichts geändert.
 
 ---
 
