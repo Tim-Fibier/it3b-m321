@@ -151,6 +151,68 @@ class MessageHistoryRepositoryIntegrationTest {
         assertTrue(sentAt.isEmpty());
     }
 
+    /**
+     * Bei mehr als 50 Nachrichten kommen genau die neuesten 50, die älteste
+     * davon zuerst. Nachrichten eines anderen Raums sind nicht dabei.
+     */
+    @Test
+    void latestReturnsNewestFiftyOldestFirst() {
+        UUID roomA = UUID.randomUUID();
+        UUID roomB = UUID.randomUUID();
+        for (int i = 0; i < 55; i++) {
+            Instant sentAt = T0.plusSeconds(i);
+            insert(roomA, sentAt, "A" + i);
+        }
+        for (int i = 0; i < 3; i++) {
+            Instant sentAt = T0.plusSeconds(100 + i);
+            insert(roomB, sentAt, "B" + i);
+        }
+
+        List<ChatMessage> latest = repository.findLatest(roomA);
+
+        assertEquals(50, latest.size());
+        ChatMessage oldest = latest.get(0);
+        ChatMessage newest = latest.get(49);
+        assertEquals("A5", oldest.content());
+        assertEquals("A54", newest.content());
+        for (ChatMessage message : latest) {
+            assertEquals(roomA, message.roomId());
+        }
+    }
+
+    /**
+     * Bei gleichem Zeitpunkt entscheidet die ID, aufsteigend wie beim Nachholen.
+     * So stehen die Nachrichten im Verlauf in derselben Reihenfolge, in der ein
+     * späteres Nachholen sie weiterführt.
+     */
+    @Test
+    void latestOrdersSameSentAtById() {
+        UUID roomId = UUID.randomUUID();
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID middle = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID high = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        insertWithId(middle, roomId, T0, "mitte");
+        insertWithId(high, roomId, T0, "hoch");
+        insertWithId(low, roomId, T0, "tief");
+
+        List<ChatMessage> latest = repository.findLatest(roomId);
+
+        assertEquals(3, latest.size());
+        assertEquals(low, latest.get(0).id());
+        assertEquals(middle, latest.get(1).id());
+        assertEquals(high, latest.get(2).id());
+    }
+
+    /** Ein Raum ohne Nachrichten liefert eine leere Liste, keinen Fehler. */
+    @Test
+    void latestOfEmptyRoomIsEmpty() {
+        UUID roomId = UUID.randomUUID();
+
+        List<ChatMessage> latest = repository.findLatest(roomId);
+
+        assertTrue(latest.isEmpty());
+    }
+
     /** Sucht die Position wie später der Stream und liest alles danach. */
     private List<ChatMessage> findAfterCursor(UUID roomId, UUID cursor) {
         Optional<Instant> found = repository.findSentAt(roomId, cursor);

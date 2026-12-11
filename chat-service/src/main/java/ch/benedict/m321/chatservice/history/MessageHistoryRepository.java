@@ -10,6 +10,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +19,8 @@ import java.util.UUID;
 /**
  * Liest den Chat-Verlauf aus der Tabelle message, die der batch-writer füllt.
  *
- * Gebraucht für die Neuverbindung mit Last-Event-ID: Die Tabelle ist der einzige
+ * Gebraucht für die Neuverbindung mit Last-Event-ID und für den Verlauf, den
+ * die Oberfläche beim Betreten eines Raums zeigt: Die Tabelle ist der einzige
  * Ort, den jede Instanz lesen kann, auch wenn der Client die Instanz wechselt.
  * Der chat-service liest nur; das Schema gehört dem batch-writer.
  */
@@ -45,7 +48,38 @@ public class MessageHistoryRepository {
             ORDER BY sent_at, id
             """;
 
+    /**
+     * So viele Nachrichten zeigt die Oberfläche beim Betreten eines Raums.
+     * Fest und kein Parameter: ein Fehlerfall weniger (Spezifikation 2.3).
+     */
+    static final int LATEST_LIMIT = 50;
+
+    /**
+     * Die neuesten Nachrichten eines Raums, neueste zuerst. Nur absteigend
+     * liefert LIMIT die neuesten; aufsteigend wären es die ältesten des Raums.
+     * Bei gleichem Zeitpunkt entscheidet die ID, wie beim Nachholen.
+     */
+    private static final String FIND_LATEST = """
+            SELECT id, room_id, sender_id, sender_name, content, sent_at
+            FROM message
+            WHERE room_id = ?
+            ORDER BY sent_at DESC, id DESC
+            LIMIT ?
+            """;
+
     private final JdbcTemplate jdbcTemplate;
+
+    /**
+     * Liefert die neuesten 50 Nachrichten eines Raums, älteste zuerst, so wie
+     * die Oberfläche sie von oben nach unten zeigt. Leer, wenn der Raum noch
+     * keine Nachrichten hat.
+     */
+    public List<ChatMessage> findLatest(UUID roomId) {
+        List<ChatMessage> newestFirst = jdbcTemplate.query(FIND_LATEST, this::readMessage, roomId, LATEST_LIMIT);
+        List<ChatMessage> oldestFirst = new ArrayList<>(newestFirst);
+        Collections.reverse(oldestFirst);
+        return oldestFirst;
+    }
 
     /**
      * Sucht den Zeitpunkt einer Nachricht in einem Raum. Leer, wenn es sie dort

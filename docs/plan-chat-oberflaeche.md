@@ -171,7 +171,14 @@ Bewertung 2, bevor die Oberfläche sie braucht.
 kommen in der Reihenfolge der `id`. Ein Controller-Test: `200` mit Liste, `400` ohne `roomId`, `503`
 ohne Datenbank. Alle bisherigen Tests des `chat-service` bleiben grün.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `DESC` mit `LIMIT 50` holt die neuesten
+50, aufsteigend wären es die ältesten 50; das Umdrehen in Java ergibt die Reihenfolge älteste
+zuerst. Ohne Datenbank wird die `DataAccessException` in `history` zu 503, damit die Oberfläche es
+später nochmals versucht; die 400 kommt von Spring selbst, weil `roomId` Pflicht ist und eine UUID
+sein muss. Gegenprobe: aufsteigend sortiert scheitern 2 Tests („expected A5 but was A49“).
+Ergebnis: 55 Tests des chat-service grün (8 neu). Über den gateway liefert `GET /api/messages` 200
+mit dem Verlauf älteste zuerst, ohne `roomId` 400, bei gestopptem `postgres` 503. Am Code nichts
+geändert.
 
 ---
 

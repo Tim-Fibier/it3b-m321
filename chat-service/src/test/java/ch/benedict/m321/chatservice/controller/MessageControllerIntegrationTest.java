@@ -17,6 +17,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -88,5 +89,16 @@ class MessageControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * Diese Tests laufen ohne Datenbank. Der Verlauf antwortet dann mit 503
+     * statt 500, damit die Oberfläche «Verlauf gerade nicht verfügbar» zeigen
+     * und es später nochmals versuchen kann.
+     */
+    @Test
+    void historyAnswersServiceUnavailableWhenDatabaseIsDown() throws Exception {
+        mockMvc.perform(get("/messages").param("roomId", "3f2b1c4e-0000-0000-0000-000000000001"))
+                .andExpect(status().isServiceUnavailable());
     }
 }
