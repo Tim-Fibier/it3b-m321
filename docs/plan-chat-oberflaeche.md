@@ -1,0 +1,452 @@
+# Chat-Oberfläche — Umsetzungsplan
+
+**Ziel:** Zwei Browserfenster unter `http://localhost:8080` chatten miteinander. Ein `gateway`
+(nginx) ist der einzige offene Port, liefert die Seite aus `web-ui/` aus und leitet `/api/…` an den
+`chat-service` weiter. Die Seite zeigt den Verlauf eines Raums, sendet, zeigt live, was die anderen
+schreiben, und verbindet sich nach einem Abbruch selbst neu, ohne etwas zu verpassen oder doppelt
+zu zeigen.
+
+**Spec:** [`spec-chat-oberflaeche.md`](spec-chat-oberflaeche.md). Die Abnahmekriterien A1–A15
+stehen dort.
+
+**Tech-Stack:** Vanilla JavaScript mit ES-Modulen (ohne Bundler, ohne Build), HTML, CSS, nginx
+1.27 als `gateway`. Tests der Oberfläche mit `node --test` (Node 22) und `jsdom`, ausgeführt in
+einem Docker-Container. Backend wie bisher: Java 21, Spring Boot 3.5, JUnit 5, Testcontainers.
+
+## Spielregeln für diesen Plan
+
+- Die KI schreibt den Code, ich gebe pro Schritt den Auftrag, lese das Ergebnis, lasse den Test
+  laufen und prüfe im Browser, bevor ich committe.
+- Nach jedem Schritt stellt mir die KI vor dem Commit 2–3 Fragen zum neuen Code
+  (`.claude/rules/grill-regeln.md`). Meine Antworten fliessen in das Feld „Geprüft und
+  korrigiert“.
+- Dieser Plan ist committet und gepusht, bevor Schritt 1 beginnt. Danach bleibt der Text stehen.
+  Muss ich umplanen, kommt die Änderung als eigener Eintrag mit Änderungsgrund im Abschnitt
+  „Änderungen am Plan“ dazu, in einem eigenen Commit.
+- Einzige Ausnahme: Das Feld „Geprüft und korrigiert“ fülle ich nach jedem Schritt aus.
+- Ein Schritt, ein Thema, ein Commit. Message deutsch, Commits der KI tragen ihre
+  `Co-Authored-By`-Zeile.
+- Regeln aus `CLAUDE.md`, sinngemäss auch für JavaScript: Code englisch, Kommentare deutsch,
+  Kommentar über jedem Modul und jeder Funktion, sprechende Namen, keine verschachtelten Aufrufe,
+  kurze Funktionen.
+- Fremder Text (Nachricht **und** Absendername) kommt nur über `textContent` oder
+  `createTextNode` in die Seite. `innerHTML` mit Daten vom Server gibt es nirgends.
+
+## Entscheide, auf denen der Plan aufbaut
+
+Diese Punkte sind in der Spezifikation begründet. Ändert sich dort einer, ändert sich der Plan.
+
+| Thema | Entscheid |
+|---|---|
+| Technologie | Vanilla JavaScript, ES-Module direkt im Browser, kein Build-Schritt |
+| Auslieferung | Der `gateway` (nginx) liefert die Dateien selbst aus, kein eigener `web-ui`-Container |
+| Port | Nur der `gateway` veröffentlicht einen Port: `8080:80` |
+| Pfade | `/` statische Dateien, `/api/…` an `chat-service:8080`, das Präfix `/api` wird entfernt |
+| Proxy für den Stream | `proxy_buffering off`, `proxy_http_version 1.1`, `Connection ""`, `proxy_read_timeout` deutlich über dem Herzschlag von 15 s |
+| Namensauflösung | `resolver 127.0.0.11 valid=10s` und der Dienstname in einer Variablen: nginx startet auch ohne `chat-service` und findet ihn nach einem Neustart wieder |
+| Backend | Einzige Änderung: `GET /messages?roomId=…` liefert die neuesten 50 Nachrichten, älteste zuerst. Sonst bleibt alles unverändert |
+| Stream im Browser | `fetch` mit eigenem Parser statt `EventSource`, damit die Seite den Statuscode sieht und `Last-Event-ID` selbst setzt |
+| Eigene Nachricht | erscheint nur über den Stream, nicht nach dem `202` |
+| Gegen Doppelte | ein `Set` der angezeigten IDs, dazu der Cursor `Last-Event-ID` bei jeder Neuverbindung |
+| Neuverbindung | nach 1, 2, 4, 8 s, danach alle 10 s, ohne Ende. `409` und `400`: Verlauf neu laden, ohne ID verbinden. `502`, `503`, Netzfehler: später nochmals |
+| Räume | feste Liste mit drei Räumen («Raum 1» bis «Raum 3») und festen UUIDs in einer JavaScript-Datei |
+| Absender | Name eingetippt (nach `trim()` nicht leer, höchstens 50 Zeichen), `senderId` mit `crypto.randomUUID()` pro Tab in `sessionStorage` |
+| Tests der Oberfläche | `node --test` mit `jsdom` als einziger npm-Abhängigkeit, im Container: `docker compose --profile test run --rm web-ui-test` |
+| Extras | keine |
+
+## Reihenfolge auf einen Blick
+
+| # | Schritt | Commit | Warum an dieser Stelle |
+|---|---|---|---|
+| 1 | gateway mit Platzhalterseite | `feat: gateway mit nginx als einzigen offenen Port` | ohne gateway lässt sich nichts im Browser prüfen, und S1 hängt daran |
+| 2 | Weiterleitung an den chat-service | `feat: gateway leitet /api an den chat-service weiter` | der Stream durch den Proxy ist das grösste Risiko (Puffer, Namensauflösung), darum früh und noch ohne Oberfläche mit `curl` prüfbar |
+| 3 | Verlauf im Backend | `feat: GET /messages liefert die neuesten 50 Nachrichten eines Raums` | die einzige Backend-Änderung, unabhängig von der Oberfläche testbar |
+| 4 | Nachricht sicher darstellen | `feat: Nachricht sicher als Text darstellen` | der Baustein, den jede spätere Anzeige braucht; bringt den Testlauf in Docker und den Pflichttest für S6 |
+| 5 | Eintrittsbildschirm | `feat: Eintrittsbildschirm mit Name und Raumwahl` | der erste Bildschirm, den ein Benutzer sieht |
+| 6 | Verlauf anzeigen | `feat: Verlauf eines Raums beim Betreten anzeigen` | S2, verbindet Schritt 3 mit Schritt 4 |
+| 7 | Senden | `feat: Nachrichten senden mit Fehlermeldung` | S6 (leer) und S7; die Nachricht erscheint vorerst erst nach dem Neuladen über den Verlauf |
+| 8 | SSE-Parser | `feat: Server-Sent Events aus einem fetch-Stream lesen` | reine Logik ohne Netz, darum einzeln testbar, bevor der Stream daran hängt |
+| 9 | Live-Stream | `feat: neue Nachrichten live anzeigen` | S3, setzt 6, 7 und 8 voraus |
+| 10 | Raumwechsel | `feat: Raum wechseln ohne Neuladen` | S4, erst wenn ein Stream offen ist, gibt es etwas zu schliessen |
+| 11 | Neuverbindung | `feat: Neuverbindung mit Statusanzeige und Last-Event-ID` | S5, der heikelste Schritt, setzt einen funktionierenden Live-Weg voraus; bringt den Pflichttest gegen Doppelte |
+| 12 | Layout | `style: Chat-Layout mit Umbruch langer Wörter` | S6 (2000 Zeichen); erst jetzt, weil alle Elemente der Seite stehen |
+| 13 | Kommentar-Check | `test: Kommentar über jeder Funktion der Oberfläche prüfen` | S8, prüft den fertigen Code |
+| 14 | README und Compose | `docs: Chat-Oberfläche im README beschreiben` | zuletzt, weil es den geprüften Stand beschreibt |
+| 15 | Abnahme | `docs: Abnahme der Szenarien im Plan festhalten` | S1–S8 von Hand auf einem frischen Klon, so wie die Lehrperson prüft |
+
+---
+
+## Schritt 1: gateway mit Platzhalterseite (S1)
+
+**Ziel:** Ein neuer Dienst `gateway` (nginx) veröffentlicht als einziger Dienst einen Port, `8080`,
+und liefert unter `http://localhost:8080` eine Platzhalterseite aus `web-ui/index.html` aus.
+
+**Warum an dieser Stelle:** Jeder spätere Schritt wird im Browser über `localhost:8080` geprüft.
+
+**Auftrag an die KI:**
+> Lege `gateway/Dockerfile` und `gateway/nginx.conf` an. Das Image basiert auf `nginx:1.27-alpine`,
+> der Build-Kontext ist die Wurzel des Repos, kopiert werden nur `gateway/nginx.conf` und die Dateien
+> der Seite aus `web-ui/` (vorerst nur eine schlichte `web-ui/index.html` mit einer Überschrift).
+> nginx hört im Container auf Port 80. Ergänze `docker-compose.yml` um den Dienst `gateway` mit
+> `ports: "8080:80"` im Netz `chat-net`, ohne `depends_on` auf den `chat-service`. Kein anderer
+> Dienst bekommt einen Port. Passe in `scripts/scenarios-live.sh` die Prüfung von S2 an: Bisher
+> verlangt sie 0 veröffentlichte Ports, neu genau einen, nämlich `8080` am `gateway`. Kommentiere
+> Dockerfile und nginx-Konfiguration auf Deutsch.
+
+**Test:** `docker compose up -d --build`; `curl -s -o /dev/null -w '%{http_code}' localhost:8080`
+liefert `200`; `docker compose ps` zeigt nur beim `gateway` einen Port (`0.0.0.0:8080->80/tcp`).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 2: Weiterleitung an den chat-service (S3, S5, S7)
+
+**Ziel:** `/api/messages` und `/api/stream` kommen über den `gateway` beim `chat-service` an. Der
+Stream kommt ohne Verzögerung durch, und nginx findet den `chat-service` auch nach einem Neustart.
+
+**Warum an dieser Stelle:** Ein Stream, der im Proxy hängen bleibt, fiele sonst erst ganz am Schluss
+auf. Hier ist er noch mit `curl` prüfbar, ohne dass Code der Oberfläche mitspielt.
+
+**Auftrag an die KI:**
+> Ergänze `gateway/nginx.conf` um `location /api/`. Das Präfix `/api` wird entfernt, der Rest des
+> Pfads und die Query bleiben. Verwende `resolver 127.0.0.11 valid=10s` und den Ziel-Host in einer
+> Variablen, damit nginx auch ohne laufenden `chat-service` startet und ihn nach einem Neustart neu
+> auflöst. Beachte, dass `proxy_pass` mit einer Variablen das Präfix nicht selbst ersetzt. Für den
+> Stream: `proxy_buffering off`, `proxy_cache off`, `proxy_http_version 1.1`,
+> `proxy_set_header Connection ""` und `proxy_read_timeout 1h`. Der Header `Last-Event-ID` muss
+> unverändert beim `chat-service` ankommen. Erkläre jede Einstellung in einem deutschen Kommentar,
+> mit dem, was ohne sie passieren würde.
+
+**Test:**
+1. `curl -N "localhost:8080/api/stream?roomId=<uuid>"` zeigt sofort `:verbunden`.
+2. Ein `POST localhost:8080/api/messages` in denselben Raum erscheint im ersten Terminal in unter
+   2 s als `id:`/`data:`.
+3. Mit `-H "Last-Event-ID: <id>"` holt der Stream nach, was nach dieser ID kam (der Header kommt durch).
+4. `docker compose stop chat-service`: der POST liefert `502`. `docker compose start chat-service`:
+   der POST liefert nach dem Start wieder `202`, ohne den `gateway` neu zu starten.
+5. `docker compose restart gateway` bei gestopptem `chat-service`: nginx startet trotzdem.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 3: Verlauf im Backend (S2)
+
+**Ziel:** `GET /messages?roomId=…` im `chat-service` liefert die neuesten 50 Nachrichten des Raums
+als JSON-Liste, älteste zuerst. Ohne Datenbank antwortet er mit `503`.
+
+**Warum an dieser Stelle:** Die einzige Änderung am Backend, prüfbar mit den Werkzeugen aus
+Bewertung 2, bevor die Oberfläche sie braucht.
+
+**Auftrag an die KI:**
+> Ergänze im `chat-service` den Endpunkt `GET /messages?roomId=<uuid>`. Das
+> `MessageHistoryRepository` bekommt eine Abfrage, die die neuesten 50 Nachrichten des Raums nach
+> `sent_at DESC, id DESC` holt (passt zum Index `idx_message_room_sent_at`); die Liste wird danach
+> umgedreht, sodass die älteste zuerst kommt. Die Antwort sind die Felder aus `ChatMessage`. Fehlt
+> `roomId` oder ist es keine UUID: `400`. Ist die Datenbank nicht erreichbar: `503` wie beim
+> Nachholen in `StreamService`. Die 50 ist eine Konstante, kein Parameter. `POST /messages` und
+> `/stream` bleiben unverändert. Tests gegen echte Datenbank mit Testcontainers, Regeln aus
+> `CLAUDE.md` (keine Streams, keine verschachtelten Aufrufe).
+
+**Test:** `MessageHistoryRepositoryIntegrationTest` erweitert: 55 Nachrichten in Raum A, 3 in Raum B
+→ genau die neuesten 50 aus A, älteste zuerst, keine aus B; zwei Nachrichten mit gleichem `sent_at`
+kommen in der Reihenfolge der `id`. Ein Controller-Test: `200` mit Liste, `400` ohne `roomId`, `503`
+ohne Datenbank. Alle bisherigen Tests des `chat-service` bleiben grün.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 4: Nachricht sicher darstellen (S6, Testlauf)
+
+**Ziel:** Eine Funktion baut aus einer Nachricht ein DOM-Element mit Absender, Uhrzeit (HH:MM in
+Ortszeit) und Text, eigene und fremde mit unterschiedlicher Klasse. Fremder Text wird nie zu HTML.
+Die Tests der Oberfläche laufen mit einem Befehl in Docker.
+
+**Warum an dieser Stelle:** Jede spätere Anzeige (Verlauf, live, nach der Neuverbindung) benutzt
+diese Funktion. Der Testlauf entsteht mit dem ersten Test, der etwas prüft.
+
+**Auftrag an die KI:**
+> Lege `web-ui/js/render.js` an mit einer Funktion, die aus einer Nachricht (`id`, `senderId`,
+> `senderName`, `content`, `sentAt`) und der eigenen `senderId` ein Element baut: Absender, Uhrzeit
+> als HH:MM in Ortszeit, Text. Eigene Nachrichten bekommen eine andere CSS-Klasse als fremde.
+> `senderName` und `content` kommen nur über `textContent` ins Element, nie über `innerHTML`.
+> Richte den Testlauf ein: `web-ui/package.json` mit `jsdom` als einziger Dev-Abhängigkeit und dem
+> Skript `test` = `node --test`, `web-ui/package-lock.json`, `web-ui/Dockerfile.test` auf
+> `node:22-alpine` mit `npm ci`, ein Dienst `web-ui-test` im Profil `test` in `docker-compose.yml`.
+> Ergänze `.gitignore` um `node_modules/` und lege eine `.dockerignore` an, die `node_modules` aus
+> den Images heraushält. Kommentar über jeder Funktion, auch in den Tests.
+
+**Test:** `web-ui/test/render.test.js`: `<img src=x onerror=alert(1)>` als `content` und als
+`senderName` → das Element enthält kein `<img>`, `textContent` zeigt den Text unverändert; eigene
+und fremde Nachricht haben verschiedene Klassen; `sentAt` wird als HH:MM angezeigt.
+Befehl: `docker compose --profile test run --rm web-ui-test`, grün.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 5: Eintrittsbildschirm (S2)
+
+**Ziel:** Unter `localhost:8080` erscheint Bildschirm 1 aus der Spezifikation: Name, drei Räume,
+«Betreten». Ungültige Eingaben werden mit einer Meldung abgewiesen.
+
+**Warum an dieser Stelle:** Der erste Bildschirm, den ein Benutzer sieht; ab hier ersetzt die echte
+Seite den Platzhalter.
+
+**Auftrag an die KI:**
+> Ersetze den Platzhalter in `web-ui/index.html` durch die zwei Bildschirme aus der Spezifikation
+> (der zweite vorerst leer) und lege `web-ui/style.css` an. `web-ui/js/rooms.js` enthält die feste
+> Liste «Raum 1» bis «Raum 3» mit festen UUIDs. `web-ui/js/identity.js` liefert die `senderId`:
+> aus `sessionStorage`, sonst neu mit `crypto.randomUUID()` erzeugt und gespeichert. Eine Funktion
+> prüft den Namen: nach `trim()` nicht leer, höchstens 50 Zeichen; dazu muss ein Raum gewählt sein.
+> Bei einem Fehler bleibt Bildschirm 1 stehen und zeigt eine verständliche Meldung.
+> `web-ui/js/main.js` verbindet die Teile. Passe `gateway/Dockerfile` an, damit `style.css` und
+> `js/` ausgeliefert werden, aber keine Tests und kein `package.json`.
+
+**Test:** Unit-Tests: Namensprüfung (leer, nur Leerzeichen, 50 und 51 Zeichen); `senderId` bleibt
+bei vorhandenem Eintrag gleich und wird sonst neu erzeugt. Im Browser: leerer Name und Name mit 51
+Zeichen werden abgewiesen, gültiger Name mit Raum führt zu Bildschirm 2.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 6: Verlauf anzeigen (S2)
+
+**Ziel:** Nach «Betreten» zeigt Bildschirm 2 den Raum, den eigenen Namen und den Verlauf, älteste
+oben. Bei `503` steht «Verlauf gerade nicht verfügbar».
+
+**Warum an dieser Stelle:** Setzt Schritt 3 (Endpunkt) und Schritt 4 (Darstellung) zusammen.
+
+**Auftrag an die KI:**
+> Lege `web-ui/js/api.js` an mit einer Funktion, die `GET /api/messages?roomId=…` aufruft und die
+> Liste zurückgibt oder einen Fehler mit dem Statuscode meldet. Zeige nach «Betreten» den Verlauf
+> mit der Funktion aus `render.js` an, älteste oben, und scrolle ans Ende. Merke dir die angezeigten
+> IDs in einem `Set` und die neueste ID als Cursor für den Stream (wird erst in Schritt 9 benutzt).
+> Bei `503` erscheint «Verlauf gerade nicht verfügbar», bei `502` oder einem Netzfehler eine
+> verständliche Meldung.
+
+**Test:** Unit-Test mit einem Ersatz für `fetch`: `200` liefert die Liste, `503` und `502` werden
+als Fehler mit Statuscode gemeldet. Im Browser: Raum mit 55 Nachrichten (vorher per `curl` über den
+`gateway` gesendet) zeigt genau die neuesten 50, älteste oben, mit Absender und Uhrzeit (A3).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 7: Senden (S6, S7)
+
+**Ziel:** Senden mit Knopf und Enter. Leerer Text lässt sich nicht senden. Bei einem Fehler
+erscheint die Meldung aus der Spezifikation, und der Text bleibt im Feld.
+
+**Warum an dieser Stelle:** Der zweite Aufruf der Seite. Die eigene Nachricht erscheint bewusst
+noch nicht sofort (erst ab Schritt 9 über den Stream); bis dahin zeigt sie ein Neuladen über den
+Verlauf.
+
+**Auftrag an die KI:**
+> Ergänze `api.js` um eine Funktion für `POST /api/messages` mit `roomId`, `senderId`,
+> `senderName`, `content`. Knopf und Enter rufen dieselbe Sende-Funktion auf. Der Knopf ist
+> gesperrt, solange der Text nach `trim()` leer ist, und die Sende-Funktion prüft das nochmals. Das
+> Feld wird nur nach `202` geleert. Bei `502`, `503` oder einem Netzfehler erscheint wörtlich:
+> «Nachricht konnte nicht gesendet werden. Der Chat-Server ist momentan nicht erreichbar. Bitte
+> versuche es später erneut.» Der Text bleibt stehen, es gibt kein automatisches erneutes Senden.
+> Die eigene Nachricht wird nach dem `202` nicht in die Liste eingefügt.
+
+**Test:** Unit-Tests mit Ersatz für `fetch` und `jsdom`: `202` leert das Feld; `502` lässt den Text
+stehen und zeigt die Meldung; nur Leerzeichen → Knopf gesperrt, Enter sendet nichts. Im Browser:
+`docker compose stop chat-service`, senden → Meldung, Text bleibt; `docker compose start
+chat-service`, erneut «Senden» → nach Neuladen im Verlauf (A11, A12).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 8: SSE-Parser
+
+**Ziel:** Eine Funktion zerlegt Text, wie er aus `fetch` stückweise ankommt, in Ereignisse mit `id`
+und `data`. Kommentare (`:verbunden`, `:ping`) und andere Felder werden übersprungen.
+
+**Warum an dieser Stelle:** Reine Logik ohne Netz. Sie muss Stücke richtig zusammensetzen, die
+mitten in einer Zeile enden; das lässt sich hier einzeln testen.
+
+**Auftrag an die KI:**
+> Lege `web-ui/js/sse-parser.js` an. Der Parser bekommt Textstücke in beliebiger Grösse, hält einen
+> Rest zurück, der noch nicht mit einer Leerzeile abgeschlossen ist, und liefert pro fertigem
+> Ereignis `id` und `data`. Zeilen mit `:` am Anfang und Felder ausser `id` und `data` werden
+> übersprungen. Ein Ereignis ohne `data` wird nicht gemeldet. Keine Bibliothek, keine regulären
+> Ausdrücke, die man nicht in einem Satz erklären kann.
+
+**Test:** `web-ui/test/sse-parser.test.js`: ein ganzes Ereignis; zwei Ereignisse in einem Stück;
+ein Ereignis, das mitten in der `data:`-Zeile geteilt ankommt; `:verbunden` und `:ping` ergeben
+kein Ereignis; `retry:` wird ignoriert.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 9: Live-Stream (S3)
+
+**Ziel:** Nach dem Verlauf öffnet die Seite den Stream des Raums mit dem Cursor als
+`Last-Event-ID` (ohne Header, wenn der Raum leer ist). Neue Nachrichten erscheinen ohne Neuladen,
+jede genau einmal, eigene rechts, fremde links.
+
+**Warum an dieser Stelle:** Setzt Verlauf (6), Senden (7) und Parser (8) voraus. Ab hier erscheint
+auch die eigene Nachricht.
+
+**Auftrag an die KI:**
+> Lege `web-ui/js/stream.js` an: Es öffnet `GET /api/stream?roomId=…` mit `fetch`, setzt den
+> Header `Last-Event-ID`, wenn es einen Cursor gibt, liest den Körper mit `getReader()` und gibt
+> jedes Ereignis aus dem Parser weiter. `web-ui/js/chat.js` hält den Zustand des Raums: `Set` der
+> angezeigten IDs und Cursor. Eine ankommende Nachricht mit bekannter ID wird nicht nochmals
+> gezeichnet; der Cursor wird nach jedem Ereignis nachgeführt. Noch keine Neuverbindung, noch kein
+> Raumwechsel.
+
+**Test:** `web-ui/test/chat.test.js`: dieselbe Nachricht zweimal übergeben → ein Element; der
+Cursor ist danach die ID der letzten Nachricht. Im Browser: zwei Tabs mit zwei Namen im selben
+Raum, je drei Nachrichten → jede erscheint im anderen Tab in unter 2 s, genau einmal, eigene rechts
+(A4, A5).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 10: Raumwechsel (S4)
+
+**Ziel:** Auf Bildschirm 2 lässt sich der Raum wechseln, ohne die Seite neu zu laden. Danach
+erscheint nur noch, was in den neuen Raum gehört.
+
+**Warum an dieser Stelle:** Erst mit einem offenen Stream gibt es etwas, das beim Wechsel sauber
+geschlossen werden muss.
+
+**Auftrag an die KI:**
+> Ergänze eine Raumwahl auf Bildschirm 2. Beim Wechsel: den alten Stream mit seinem
+> `AbortController` abbrechen, die Leseschleife beenden, Liste, `Set` und Cursor leeren, Verlauf
+> des neuen Raums laden, neuen Stream öffnen. Zusätzlich verwirft `chat.js` jede Nachricht, deren
+> `roomId` nicht der aktuelle Raum ist.
+
+**Test:** Unit-Test: nach dem Wechsel ist der alte `AbortController` abgebrochen; eine Nachricht
+mit fremder `roomId` erzeugt kein Element. Im Browser: Tab 1 wechselt von Raum 2 nach Raum 1, Tab 2
+bleibt in Raum 2 und sendet → nichts davon in Tab 1; Tab 1 zeigt den Verlauf von Raum 1 und ist dort
+live (A6).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 11: Neuverbindung (S5)
+
+**Ziel:** Bricht der Stream ab, zeigt die Seite «Verbindung weg», verbindet sich nach 1, 2, 4, 8 s
+und danach alle 10 s neu, holt mit `Last-Event-ID` nach, was fehlt, zeigt nichts doppelt und
+wechselt zurück auf «Verbunden».
+
+**Warum an dieser Stelle:** Der heikelste Schritt. Er setzt einen funktionierenden Live-Weg und den
+Raumwechsel voraus, damit eine Neuverbindung nie im falschen Raum landet.
+
+**Auftrag an die KI:**
+> Ergänze in `stream.js` und `chat.js` die Neuverbindung: Ende der Leseschleife (`done`), ein Fehler
+> beim Lesen oder ein Status ausser `200` setzen den Status auf «Verbindung weg» und planen einen
+> neuen Versuch nach 1, 2, 4, 8 s, danach alle 10 s, ohne Ende. Bei `200` wird der Status
+> «Verbunden» und die Wartezeit wieder 1 s. Jeder Versuch schickt den aktuellen Cursor als
+> `Last-Event-ID`. Bei `409` oder `400`: Verlauf neu laden, ohne `Last-Event-ID` verbinden. Bei
+> `502`, `503` oder einem Netzfehler: später nochmals. Ein Raumwechsel bricht einen geplanten
+> Versuch ab. Das Warten soll im Test ersetzbar sein, damit der Test nicht wirklich Sekunden
+> wartet.
+
+**Test:** `web-ui/test/chat.test.js` (Pflichttest S5): Verlauf mit Nachrichten 1–3, Abbruch,
+Neuverbindung liefert 3 und 4 nochmals → jede genau einmal; der Versuch schickt die ID von 3 als
+`Last-Event-ID`; `409` lädt den Verlauf neu und verbindet ohne ID; die Wartezeiten sind 1, 2, 4, 8,
+10, 10 s. Im Browser: `docker compose restart chat-service`, sobald Senden wieder geht, zwei
+Nachrichten aus dem anderen Tab → «Verbindung weg», danach «Verbunden» in höchstens 10 s, beide
+Nachrichten genau einmal (A7, A8).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 12: Layout (S6)
+
+**Ziel:** Bildschirm 2 wie in der Skizze: Kopf mit Raum, Name und Status, Verlauf in der Mitte,
+Eingabe unten. Ein Wort mit 2000 Zeichen bricht in der Blase um.
+
+**Warum an dieser Stelle:** Erst jetzt stehen alle Elemente der Seite; vorher wäre Layout-Arbeit an
+Platzhaltern.
+
+**Auftrag an die KI:**
+> Gestalte `style.css` nach den Skizzen der Spezifikation: eigene Nachrichten rechts und farbig,
+> fremde links, Statuspunkt farbig je nach Zustand. Lange Wörter brechen mit
+> `overflow-wrap: anywhere` um, im Flex-Layout zusätzlich mit `min-width: 0`. Kein
+> CSS-Framework, keine Schrift aus dem Netz.
+
+**Test:** Im Browser: 2000 Zeichen ohne Leerzeichen → Umbruch in der Blase, keine waagrechte
+Bildlaufleiste der Seite (A10); `<img src=x onerror=alert(1)>` als Nachricht und als Name → als
+Text, kein Alarm (A9). Die Tests aus Schritt 4 bis 11 bleiben grün.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 13: Kommentar-Check (S8)
+
+**Ziel:** Ein Test prüft, dass über jeder Funktion in `web-ui/js/` und `web-ui/test/` ein Kommentar
+steht und dass nirgends `innerHTML` vorkommt.
+
+**Warum an dieser Stelle:** Prüft den fertigen Code; einzelne fehlende Kommentare werden hier
+nachgetragen.
+
+**Auftrag an die KI:**
+> Lege `web-ui/test/code-rules.test.js` an: Er liest alle `.js`-Dateien unter `web-ui/js/` und
+> `web-ui/test/` und meldet jede Funktion (Deklaration oder Pfeilfunktion, die einer Konstanten
+> zugewiesen wird) ohne Kommentar direkt darüber sowie jedes Vorkommen von `innerHTML`. Trage
+> fehlende Kommentare nach, ohne Logik zu ändern.
+
+**Test:** `docker compose --profile test run --rm web-ui-test` grün; die Gegenprobe (ein Kommentar
+entfernt) schlägt fehl (A15).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 14: README und Compose (S8)
+
+**Ziel:** Das README sagt, wie man startet und testet, und die Tabelle «Stand» stimmt.
+
+**Warum an dieser Stelle:** Zuletzt, weil es den geprüften Stand beschreibt.
+
+**Auftrag an die KI:**
+> Ergänze das README: Start mit `docker compose up -d --build`, dann `http://localhost:8080`;
+> Tests der Oberfläche mit `docker compose --profile test run --rm web-ui-test`; in der Tabelle
+> «Stand» `gateway` (nginx) und `Web-UI` (Vanilla JavaScript statt React) als vorhanden, mit Link
+> auf die Spezifikation. Passe den Kopfkommentar von `docker-compose.yml` an (Ausbaustufe 4). Neue
+> Variablen in `.env.example` nur, wenn es welche gibt.
+
+**Test:** README gelesen; `git ls-files | grep -E 'node_modules|^\.env$'` liefert nichts (A13, A14).
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Schritt 15: Abnahme (S1–S8)
+
+**Ziel:** Alle acht Szenarien bestehen auf einem frischen Klon, so wie die Lehrperson prüft.
+
+**Warum an dieser Stelle:** Erst wenn alles gebaut ist, ergibt ein Durchgang von vorne Sinn.
+
+**Auftrag an die KI:**
+> Klone den Fork frisch in einen Ordner ausserhalb des Repos, lege `.env` aus `.env.example` an,
+> starte mit `docker compose up -d --build` und prüfe S1 bis S8 mit zwei und drei Tabs im Browser
+> nach den Abnahmekriterien A1–A15 der Spezifikation. Führe die Tests der Oberfläche, die Tests des
+> `chat-service` und `scripts/scenarios-live.sh` aus, damit die Szenarien aus Bewertung 2 weiter
+> bestehen. Halte das Ergebnis pro Szenario im Plan fest.
+
+**Test:** Alle Kriterien A1–A15 erfüllt; alle automatischen Tests grün; `scenarios-live.sh`
+meldet S2 bis S8 bestanden.
+
+**Geprüft und korrigiert:** _offen_
+
+---
+
+## Änderungen am Plan
+
+_Noch keine. Jede Änderung kommt hier als eigener Eintrag: Datum, was sich ändert, Änderungsgrund._
