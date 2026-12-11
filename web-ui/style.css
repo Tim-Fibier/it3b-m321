@@ -157,3 +157,30 @@ button {
 .message-text {
     margin: 0.25rem 0 0;
 }
+
+/* Eingabe unten: Feld nimmt die Breite, der Knopf so viel wie nötig. */
+.message-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: #ffffff;
+    border-top: 1px solid #d1d5db;
+}
+
+.message-input-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.message-input-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem;
+    font-size: 1rem;
+}
+
+button:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+}

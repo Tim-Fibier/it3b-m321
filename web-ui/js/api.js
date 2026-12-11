@@ -31,6 +31,23 @@ export async function fetchHistory(roomId, fetchFunction = fetch) {
     return response.json();
 }
 
+// Sendet eine Nachricht. message enthält roomId, senderId, senderName und
+// content. Der Server antwortet mit 202: angenommen, aber noch nicht
+// gespeichert. Die Nachricht selbst kommt danach über den Stream zurück.
+// Wirft einen ApiError bei jeder anderen Antwort oder ohne Antwort.
+export async function sendMessage(message, fetchFunction = fetch) {
+    const options = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(message),
+    };
+    const response = await callServer(fetchFunction, '/api/messages', options);
+    if (response.status !== 202) {
+        throw new ApiError(response.status, `Senden: HTTP ${response.status}`);
+    }
+    return response.json();
+}
+
 // Führt den Aufruf aus und macht aus einem Netzfehler einen ApiError.
 // fetch selbst wirft nur, wenn gar keine Antwort kommt; ein 502 oder 503 ist
 // für fetch eine normale Antwort.

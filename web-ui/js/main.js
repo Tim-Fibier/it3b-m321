@@ -1,9 +1,10 @@
 // Startpunkt der Seite: verbindet die Bildschirme mit den einzelnen Modulen.
 import { ROOMS, findRoom } from './rooms.js';
 import { getSenderId, validateEntry } from './identity.js';
-import { ApiError, fetchHistory } from './api.js';
+import { ApiError, fetchHistory, sendMessage } from './api.js';
 import { createRoomState, rememberMessage } from './chat.js';
 import { createMessageElement } from './render.js';
+import { setupComposer } from './composer.js';
 
 // Der Zustand dieses Tabs: wer schreibt und in welchem Raum.
 const session = {
@@ -23,6 +24,12 @@ const roomTitle = document.getElementById('room-title');
 const ownName = document.getElementById('own-name');
 const messageList = document.getElementById('message-list');
 const historyNotice = document.getElementById('history-notice');
+const composerElements = {
+    form: document.getElementById('message-form'),
+    input: document.getElementById('message-input'),
+    button: document.getElementById('send-button'),
+    error: document.getElementById('send-error'),
+};
 
 // Baut für jeden Raum aus rooms.js eine Auswahl mit Radio-Knopf.
 // Die Liste entsteht im Code, damit Räume nur an einer Stelle stehen.
@@ -74,6 +81,7 @@ function showChatScreen() {
     ownName.textContent = session.senderName;
     entryScreen.hidden = true;
     chatScreen.hidden = false;
+    composerElements.input.focus();
 }
 
 // Betritt einen Raum: leert die Liste, setzt den Titel und lädt den Verlauf.
@@ -125,5 +133,19 @@ function describeHistoryError(error) {
     return `Verlauf konnte nicht geladen werden (Fehler ${error.status}).`;
 }
 
+// Sendet den Text in den aktuellen Raum, mit Absender aus diesem Tab.
+// Die Nachricht erscheint nicht sofort in der Liste, sondern erst, wenn sie
+// über den Stream zurückkommt: So gibt es nur einen Weg in die Liste.
+function sendToCurrentRoom(content) {
+    const message = {
+        roomId: session.roomState.roomId,
+        senderId: session.senderId,
+        senderName: session.senderName,
+        content: content,
+    };
+    return sendMessage(message);
+}
+
 renderRoomChoice();
 entryForm.addEventListener('submit', handleEntrySubmit);
+setupComposer(composerElements, sendToCurrentRoom);

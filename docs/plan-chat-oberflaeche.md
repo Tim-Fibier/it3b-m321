@@ -314,7 +314,18 @@ stehen und zeigt die Meldung; nur Leerzeichen → Knopf gesperrt, Enter sendet n
 `docker compose stop chat-service`, senden → Meldung, Text bleibt; `docker compose start
 chat-service`, erneut «Senden» → nach Neuladen im Verlauf (A11, A12).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Die zweite Prüfung auf leeren Text in
+`submitMessage` fängt jeden Weg ab, der die Knopfsperre umgeht, etwa Enter oder ein direkter
+Aufruf. Das Feld wird erst nach dem `await` geleert, darum bleibt der Text bei S7 stehen. Die
+eigene Nachricht kommt nur über den Stream in die Liste; ergänzt: Doppelt würde sie dank `Set` und
+`id` aus der 202 nicht erscheinen, der eigentliche Grund ist die Reihenfolge des Servers und ein
+Cursor, der nicht vor fremden Nachrichten springt. Abweichung vom Plan: Das Eingabefeld liegt in
+einer eigenen Datei `composer.js`, damit es mit jsdom testbar ist; gesendet wird der Text nach
+`trim()`. Gegenprobe: ohne die zweite Prüfung scheitert «Enter mit nur Leerzeichen sendet nichts».
+Ergebnis: 27 von 27 Tests grün. Im Browser bleibt der Knopf bei nur Leerzeichen gesperrt, und Enter
+sendet nichts; eine Nachricht mit Enter leert das Feld und ist gespeichert. Bei gestopptem
+`chat-service` erscheint die Meldung aus S7, und der Text bleibt stehen; nach dem Start sendet ein
+erneuter Klick, und beide Nachrichten stehen nach dem Neuladen im Verlauf (A11, A12).
 
 ---
 

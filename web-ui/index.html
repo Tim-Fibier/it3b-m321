@@ -30,7 +30,7 @@
         </form>
     </main>
 
-    <!-- Bildschirm 2: der Chat. Die Eingabe folgt im nächsten Schritt. -->
+    <!-- Bildschirm 2: der Chat -->
     <main id="chat-screen" class="chat-screen" hidden>
         <header class="chat-header">
             <h1 id="room-title"></h1>
@@ -39,6 +39,17 @@
         <p id="history-notice" class="notice" role="status"></p>
         <!-- Der Verlauf, älteste Nachricht oben. Die Einträge baut js/render.js. -->
         <ol id="message-list" class="message-list"></ol>
+
+        <!-- Eingabe unten. Enter im Feld und Klick auf «Senden» lösen beide
+             submit aus. Gesteuert von js/composer.js. -->
+        <form id="message-form" class="message-form">
+            <p id="send-error" class="error-text" role="alert"></p>
+            <div class="message-input-row">
+                <input id="message-input" type="text" placeholder="Nachricht eingeben…"
+                       autocomplete="off" aria-label="Nachricht">
+                <button id="send-button" type="submit" disabled>Senden</button>
+            </div>
+        </form>
     </main>
 </body>
 </html>
