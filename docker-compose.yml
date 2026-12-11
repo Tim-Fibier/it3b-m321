@@ -99,6 +99,15 @@ services:
     networks:
       - chat-net
 
+  # Die Tests der Oberfläche. Läuft nur auf Wunsch, nicht bei "up":
+  #   docker compose --profile test run --rm web-ui-test
+  web-ui-test:
+    build:
+      context: .
+      dockerfile: web-ui/Dockerfile.test
+    profiles:
+      - test
+
 # Nur der gateway hat einen ports:-Eintrag. Alle anderen Dienste sind nur
 # im internen Netz chat-net erreichbar.
 networks:

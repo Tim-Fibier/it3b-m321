@@ -207,7 +207,15 @@ diese Funktion. Der Testlauf entsteht mit dem ersten Test, der etwas prüft.
 und fremde Nachricht haben verschiedene Klassen; `sentAt` wird als HH:MM angezeigt.
 Befehl: `docker compose --profile test run --rm web-ui-test`, grün.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `textContent` setzt reinen Text,
+`innerHTML` liest ihn als HTML. Das gilt auch für `senderName`, weil jeder Benutzer seinen Namen
+selbst wählt. Das Profil `test` hält `web-ui-test` aus `docker compose up` heraus; sonst stünde
+nach S1 ein beendeter Container in `docker compose ps`. Erst die Paketdateien und `npm ci`, dann
+der Code: So bleibt die Schicht mit den Paketen im Cache, solange die Lock-Datei gleich bleibt.
+`npm ci` installiert genau die Versionen aus `package-lock.json`. Gegenprobe: Mit `innerHTML`
+statt `textContent` scheitert der Test für den Text. Ergebnis: 4 von 4 Tests grün im Container,
+ohne Node oder npm auf dem Rechner; `web-ui/node_modules` entsteht lokal nicht. Am Code nichts
+geändert.
 
 ---
 

@@ -1,0 +1,8 @@
+# Was Docker beim Bauen nie aus dem Repo mitnehmen soll.
+# Der Build-Kontext aller Images ist die Wurzel des Repos.
+
+# Pakete der Oberfläche: Das Test-Image installiert sie selbst mit npm ci.
+**/node_modules
+
+# Lokale Geheimnisse gehören in kein Image.
+.env
