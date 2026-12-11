@@ -1,12 +1,16 @@
 // Startpunkt der Seite: verbindet die Bildschirme mit den einzelnen Modulen.
 import { ROOMS, findRoom } from './rooms.js';
 import { getSenderId, validateEntry } from './identity.js';
+import { ApiError, fetchHistory } from './api.js';
+import { createRoomState, rememberMessage } from './chat.js';
+import { createMessageElement } from './render.js';
 
 // Der Zustand dieses Tabs: wer schreibt und in welchem Raum.
 const session = {
     senderId: getSenderId(),
     senderName: '',
     room: null,
+    roomState: null,
 };
 
 const entryScreen = document.getElementById('entry-screen');
@@ -17,6 +21,8 @@ const entryError = document.getElementById('entry-error');
 const chatScreen = document.getElementById('chat-screen');
 const roomTitle = document.getElementById('room-title');
 const ownName = document.getElementById('own-name');
+const messageList = document.getElementById('message-list');
+const historyNotice = document.getElementById('history-notice');
 
 // Baut für jeden Raum aus rooms.js eine Auswahl mit Radio-Knopf.
 // Die Liste entsteht im Code, damit Räume nur an einer Stelle stehen.
@@ -59,16 +65,64 @@ function handleEntrySubmit(event) {
     }
     entryError.textContent = '';
     session.senderName = nameInput.value.trim();
-    session.room = findRoom(roomId);
     showChatScreen();
+    enterRoom(roomId);
 }
 
-// Wechselt zu Bildschirm 2 und zeigt Raum und eigenen Namen in der Kopfzeile.
+// Wechselt zu Bildschirm 2 und zeigt den eigenen Namen in der Kopfzeile.
 function showChatScreen() {
-    roomTitle.textContent = session.room.name;
     ownName.textContent = session.senderName;
     entryScreen.hidden = true;
     chatScreen.hidden = false;
+}
+
+// Betritt einen Raum: leert die Liste, setzt den Titel und lädt den Verlauf.
+function enterRoom(roomId) {
+    session.room = findRoom(roomId);
+    session.roomState = createRoomState(roomId);
+    roomTitle.textContent = session.room.name;
+    messageList.replaceChildren();
+    historyNotice.textContent = '';
+    loadHistory(session.roomState);
+}
+
+// Lädt den Verlauf und zeigt ihn an, älteste oben. Schlägt das fehl, bleibt
+// die Liste leer und eine Meldung sagt warum.
+async function loadHistory(roomState) {
+    try {
+        const messages = await fetchHistory(roomState.roomId);
+        showMessages(roomState, messages);
+    } catch (error) {
+        historyNotice.textContent = describeHistoryError(error);
+    }
+}
+
+// Hängt Nachrichten unten an die Liste an, jede nur einmal, und scrollt ans
+// Ende, damit die neueste sichtbar ist.
+function showMessages(roomState, messages) {
+    for (const message of messages) {
+        const isNew = rememberMessage(roomState, message);
+        if (isNew) {
+            const element = createMessageElement(message, session.senderId);
+            messageList.appendChild(element);
+        }
+    }
+    messageList.scrollTop = messageList.scrollHeight;
+}
+
+// Übersetzt einen Fehler beim Laden des Verlaufs in eine Meldung für den
+// Benutzer. 503: Datenbank weg. 502 oder keine Antwort: chat-service weg.
+function describeHistoryError(error) {
+    if (!(error instanceof ApiError)) {
+        return 'Verlauf konnte nicht geladen werden.';
+    }
+    if (error.status === 503) {
+        return 'Verlauf gerade nicht verfügbar.';
+    }
+    if (error.status === 502 || error.status === 0) {
+        return 'Chat-Server nicht erreichbar. Der Verlauf konnte nicht geladen werden.';
+    }
+    return `Verlauf konnte nicht geladen werden (Fehler ${error.status}).`;
 }
 
 renderRoomChoice();

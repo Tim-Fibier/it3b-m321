@@ -30,12 +30,15 @@
         </form>
     </main>
 
-    <!-- Bildschirm 2: der Chat. Verlauf und Eingabe folgen in den nächsten Schritten. -->
+    <!-- Bildschirm 2: der Chat. Die Eingabe folgt im nächsten Schritt. -->
     <main id="chat-screen" class="chat-screen" hidden>
         <header class="chat-header">
             <h1 id="room-title"></h1>
             <span id="own-name" class="own-name"></span>
         </header>
+        <p id="history-notice" class="notice" role="status"></p>
+        <!-- Der Verlauf, älteste Nachricht oben. Die Einträge baut js/render.js. -->
+        <ol id="message-list" class="message-list"></ol>
     </main>
 </body>
 </html>

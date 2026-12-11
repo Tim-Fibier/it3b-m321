@@ -274,7 +274,20 @@ oben. Bei `503` steht «Verlauf gerade nicht verfügbar».
 als Fehler mit Statuscode gemeldet. Im Browser: Raum mit 55 Nachrichten (vorher per `curl` über den
 `gateway` gesendet) zeigt genau die neuesten 50, älteste oben, mit Absender und Uhrzeit (A3).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `fetch` wirft bei 503 nicht, weil eine
+Antwort kam; die Prüfung `response.ok` steht in `fetchHistory`, nicht wie zuerst gesagt in
+`callServer`, das nur einen Netzfehler zu Status 0 macht. Beim Cursor hatte ich die Richtung
+verwechselt: Eine doppelte Nachricht ist eine ältere und würde den Cursor zurücksetzen, nicht
+vorzeitig weiter; das `Set` fängt die wiederholten Nachrichten ab, aber der Cursor zeigte nicht mehr
+auf die neueste. `resolver_timeout` greift nur, wenn Docker den Namen nicht beantwortet.
+Korrigiert: Bei gestopptem chat-service kam die 502 erst nach 4 s, weil Docker den unbekannten
+Namen beim DNS des Rechners nachfragt; mit `resolver_timeout 1s` in `nginx.conf` kommt sie nach
+1,0 s. Abweichung vom Plan: `Set` und Cursor liegen schon jetzt in `chat.js`, damit sie ohne DOM
+testbar sind. Gegenprobe: ohne die Prüfung `response.ok` scheitern die Tests für 503 und 502.
+Ergebnis: 21 von 21 Tests grün. Im Browser zeigt Raum 3 mit 55 Nachrichten genau die neuesten 50
+(«Nachricht 6» bis «Nachricht 55») mit Absender und Uhrzeit, ans Ende gescrollt (A3). Bei
+gestopptem `postgres` steht «Verlauf gerade nicht verfügbar.», bei gestopptem `chat-service`
+«Chat-Server nicht erreichbar. …».
 
 ---
 
