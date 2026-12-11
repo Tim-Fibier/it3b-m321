@@ -525,7 +525,17 @@ nachgetragen.
 **Test:** `docker compose --profile test run --rm web-ui-test` grün; die Gegenprobe (ein Kommentar
 entfernt) schlägt fehl (A15).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Kommentarzeilen werden bei der Suche nach
+`innerHTML` übersprungen, damit die Erklärung im Kopf von `render.js` nicht als Verstoss gilt. Der
+dritte Test prüft, dass die Erkennung überhaupt etwas findet; sonst wäre der erste Test auch mit
+kaputter Erkennung grün. Zu `HTML_SINKS` hatte ich zwei Sicherungen erklärt, die Wörter zerlegt und
+die Datei ausgenommen; nachgemessen war die Ausnahme überflüssig und ihr Kommentar falsch.
+Korrigiert: nur noch ein Mechanismus, die Wörter stehen lesbar in der Liste, und die Datei ist
+ausgenommen; ohne Ausnahme meldet sich Zeile 31 selbst. Der erste Lauf fand 11 innere Funktionen
+ohne Kommentar; nachgetragen wurden nur Kommentarzeilen (11 dazu, 0 geändert). Grenze:
+Pfeilfunktionen, die einer Eigenschaft zugewiesen werden, erkennt der Test nicht. Gegenproben: ein
+entfernter Kommentar über `formatTime` und `innerHTML` in `render.js` lassen je einen Test scheitern
+(A15). Ergebnis: 64 von 64 Tests grün.
 
 ---
 

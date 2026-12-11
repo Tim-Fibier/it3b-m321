@@ -104,6 +104,7 @@ export function retryDelaySeconds(failedAttempts) {
 export function waitMilliseconds(milliseconds, signal) {
     return new Promise((resolve) => {
         const timer = setTimeout(resolve, milliseconds);
+        // Beim Verlassen des Raums: Zeitgeber stoppen und sofort weitermachen.
         const stopWaiting = () => {
             clearTimeout(timer);
             resolve();
@@ -158,6 +159,7 @@ export async function keepConnected(roomState, connection) {
 // gäbe es bei einem 400 ohne Cursor eine Schleife ohne Wartezeit.
 async function connectOnce(roomState, connection, lastEventId) {
     const outcome = { opened: false, cursorRejected: false };
+    // Wird von openStream nach dem 200 aufgerufen: Verbindung steht.
     const markOpened = () => {
         outcome.opened = true;
         connection.onStatus({ state: 'connected' });

@@ -23,10 +23,12 @@ function createComposer(status) {
         error: document.getElementById('send-error'),
     };
     const calls = [];
+    // Antwortet wie fetch mit status und merkt sich den gesendeten Körper.
     const fakeFetch = async (url, options) => {
         calls.push(JSON.parse(options.body));
         return { ok: status === 202, status: status, json: async () => ({}) };
     };
+    // So ruft main.js sendMessage auf, nur mit dem Ersatz für fetch.
     const sendContent = (content) => sendMessage({ content: content }, fakeFetch);
     setupComposer(elements, sendContent);
     return { window: dom.window, elements: elements, calls: calls };

@@ -8,6 +8,7 @@ const ROOM_ID = '01a56587-61ef-4653-9d52-bcf77f5d2f1a';
 // Baut ein fetch, das immer mit diesem Status und diesem Inhalt antwortet
 // und sich die aufgerufene Adresse merkt.
 function createFakeFetch(status, body) {
+    // Antwortet wie fetch und merkt sich die Adresse.
     const fakeFetch = async (url) => {
         fakeFetch.calledUrl = url;
         return {
@@ -55,6 +56,7 @@ test('502 wird als Fehler mit Status 502 gemeldet', async () => {
 
 // Kommt gar keine Antwort, wirft fetch selbst. Das wird zu Status 0.
 test('Netzfehler wird als Fehler mit Status 0 gemeldet', async () => {
+    // Ein fetch, das wie bei einem Netzfehler gar keine Antwort bekommt.
     const failingFetch = async () => {
         throw new TypeError('Failed to fetch');
     };

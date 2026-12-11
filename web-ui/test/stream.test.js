@@ -15,6 +15,7 @@ function createBody(chunks, failAtEnd) {
     const encoder = new TextEncoder();
     const remaining = [...chunks];
     return new ReadableStream({
+        // Wird bei jedem Lesen aufgerufen: nächstes Stück, Fehler oder Ende.
         pull(controller) {
             if (remaining.length > 0) {
                 const bytes = encoder.encode(remaining.shift());
@@ -31,6 +32,7 @@ function createBody(chunks, failAtEnd) {
 // Baut ein fetch, das mit status und dem Körper antwortet und sich die
 // Anfrage merkt.
 function createFakeFetch(status, body) {
+    // Antwortet wie fetch und merkt sich Adresse und Header.
     const fakeFetch = async (url, options) => {
         fakeFetch.calledUrl = url;
         fakeFetch.headers = options.headers;
@@ -42,6 +44,7 @@ function createFakeFetch(status, body) {
 // Öffnet den Stream und sammelt alle Ereignisse in einer Liste.
 async function collectEvents(fakeFetch, lastEventId) {
     const events = [];
+    // Sammelt jedes Ereignis in der Liste.
     const onEvent = (event) => events.push(event);
     await openStream(ROOM_ID, lastEventId, onEvent, { fetchFunction: fakeFetch });
     return events;
@@ -64,6 +67,7 @@ test('Umlaut über zwei Stücke verteilt kommt ganz an', async () => {
     const bytes = new TextEncoder().encode('id:a\ndata:Grüezi\n\n');
     const middleOfUmlaut = bytes.indexOf(0xc3) + 1;
     const body = new ReadableStream({
+        // Liefert beide Hälften auf einmal und schliesst den Körper.
         start(controller) {
             controller.enqueue(bytes.slice(0, middleOfUmlaut));
             controller.enqueue(bytes.slice(middleOfUmlaut));
@@ -126,6 +130,7 @@ test('Abbruch mitten im Stream meldet einen Fehler ohne Status', async () => {
 test('onOpen wird nur bei 200 aufgerufen', async () => {
     let openedWith200 = 0;
     let openedWith502 = 0;
+    // Die Ereignisse braucht dieser Test nicht.
     const onEvent = () => {};
     const okFetch = createFakeFetch(200, createBody([], false));
     const badFetch = createFakeFetch(502, null);
