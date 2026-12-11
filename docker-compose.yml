@@ -87,8 +87,20 @@ services:
     networks:
       - chat-net
 
-# KEIN ports:-Eintrag in dieser Datei. Der einzige offene Port des
-# Gesamtsystems gehört später dem web-gateway.
+  # Der einzige Dienst mit einem Port nach aussen: localhost:8080.
+  # Liefert die Seite aus web-ui/ aus. Bewusst kein depends_on auf den
+  # chat-service: Die Seite soll auch erscheinen, wenn er gerade fehlt.
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8080:80"
+    networks:
+      - chat-net
+
+# Nur der gateway hat einen ports:-Eintrag. Alle anderen Dienste sind nur
+# im internen Netz chat-net erreichbar.
 networks:
   chat-net:
     name: chat-net

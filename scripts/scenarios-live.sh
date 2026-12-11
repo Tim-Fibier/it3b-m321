@@ -175,17 +175,20 @@ remove_clients() {
 }
 trap remove_clients EXIT
 
-# ---------- S2: Stack läuft, kein Port veröffentlicht ----------
+# ---------- S2: Stack läuft, nur der gateway veröffentlicht einen Port ----------
+# Seit Bewertung 3 gibt es den gateway: Er ist der einzige Dienst mit einem
+# Port nach aussen (8080). Alle anderen bleiben ohne Port.
 echo "S2: Stack starten"
 docker compose up -d --build >/dev/null 2>&1
 wait_for_live_queues 1 180
 running=$(docker compose ps --format '{{.Service}} {{.State}}' | grep -c ' running')
 services=$(docker compose config --services | wc -l | tr -d ' ')
-published=$(docker compose ps --format '{{.Ports}}' | grep -c -- '->')
-if [ "$running" = "$services" ] && [ "$published" = "0" ]; then
-  report S2 yes "$running von $services Diensten laufen, 0 veröffentlichte Ports"
+published=$(docker compose ps --format '{{.Service}} {{.Ports}}' | grep -c -- '->')
+gateway_port=$(docker compose ps --format '{{.Service}} {{.Ports}}' | grep -c '^gateway .*:8080->80/tcp')
+if [ "$running" = "$services" ] && [ "$published" = "1" ] && [ "$gateway_port" = "1" ]; then
+  report S2 yes "$running von $services Diensten laufen, nur der gateway veröffentlicht einen Port (8080)"
 else
-  report S2 no "$running von $services Diensten laufen, $published Dienste mit veröffentlichtem Port"
+  report S2 no "$running von $services Diensten laufen, $published Dienste mit veröffentlichtem Port, gateway auf 8080: $gateway_port"
 fi
 
 # ---------- S3: zwei Instanzen, zwei Clients in Raum A, einer in Raum B ----------

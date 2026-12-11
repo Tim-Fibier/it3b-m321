@@ -96,7 +96,13 @@ und liefert unter `http://localhost:8080` eine Platzhalterseite aus `web-ui/inde
 **Test:** `docker compose up -d --build`; `curl -s -o /dev/null -w '%{http_code}' localhost:8080`
 liefert `200`; `docker compose ps` zeigt nur beim `gateway` einen Port (`0.0.0.0:8080->80/tcp`).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `8080:80` bedeutet Host-Port 8080,
+Container-Port 80. Den Port 80 legt `listen 80;` in `gateway/nginx.conf` fest; ich hatte zuerst die
+Standardkonfiguration von nginx als Grund genannt. Kein `depends_on`, damit die Seite auch ohne
+chat-service erscheint und in S7 eine Fehlermeldung zeigen kann. Die `COPY`-Pfade gelten ab dem
+Build-Kontext `.`. Ergebnis: alle 5 Dienste laufen, `localhost:8080` liefert 200, eine unbekannte
+Seite 404, nur der gateway veröffentlicht einen Port. Die angepasste Prüfung von S2 im Skript findet
+genau diesen Port. Am Code nichts geändert.
 
 ---
 
