@@ -490,7 +490,21 @@ Platzhaltern.
 Bildlaufleiste der Seite (A10); `<img src=x onerror=alert(1)>` als Nachricht und als Name → als
 Text, kein Alarm (A9). Die Tests aus Schritt 4 bis 11 bleiben grün.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `overflow-wrap: anywhere` bricht auch ein
+Wort aus 2000 Zeichen um und zählt diese Stellen in der kleinsten Breite mit; darum braucht das
+Flex-Element kein `min-width: 0`. Ergänzt: `break-word` zählt sie nicht mit, dort ist
+`min-width: 0` nötig. `no-cache` heisst speichern, aber vor jeder Verwendung nachfragen;
+unverändert kommt `304` ohne Inhalt. Zu `/api/` hatte ich nur gesagt, der Header würde dort das
+Caching beeinflussen; der eigentliche Grund: Spring schickt kein `Last-Modified`, der Browser
+speichert die Antworten darum gar nicht, der Header wäre dort wirkungslos. Korrigiert: Nach einem
+Neubau lief die Seite mit der alten `style.css`, weil nginx ohne `Cache-Control` auslieferte; neu
+`no-cache` in `location /`. Meine Kommentare zu `min-width: 0` behaupteten, ohne diese Regel bleibe
+die Blase so breit wie das Wort; gemessen stimmt das nur mit `break-word`. Die Kommentare nennen
+jetzt das Messergebnis, die Regel bleibt als zweite Sicherung. Gegenprobe: ohne `anywhere` ist der
+Text 14 688 px breit, und Seite, Liste und Kopfzeile scrollen seitwärts. Ergebnis: 2000 Zeichen und
+ein Name aus 50 Zeichen brechen um, nichts scrollt seitwärts (A10);
+`<img src=x onerror=alert(1)>` als Name und als Nachricht erscheint in beiden Tabs als Text, ohne
+`<img>`-Element und ohne Alarm (A9). Die 61 Tests bleiben grün.
 
 ---
 
