@@ -195,3 +195,18 @@ button:disabled {
     margin-left: 0.25rem;
     padding: 0.25rem;
 }
+
+/* Verbindungsstatus: grün verbunden, rot weg, grau beim Verbinden */
+.connection-status {
+    font-size: 0.9rem;
+    color: #6b7280;
+}
+
+.connection-status[data-state="connected"] {
+    color: #15803d;
+}
+
+.connection-status[data-state="lost"] {
+    color: #b91c1c;
+    font-weight: 600;
+}

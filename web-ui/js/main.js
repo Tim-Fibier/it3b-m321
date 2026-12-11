@@ -2,7 +2,15 @@
 import { ROOMS, findRoom } from './rooms.js';
 import { getSenderId, validateEntry } from './identity.js';
 import { ApiError, fetchHistory, sendMessage } from './api.js';
-import { acceptStreamEvent, isLeft, rememberMessage, switchRoom } from './chat.js';
+import {
+    acceptStreamEvent,
+    clearMessages,
+    isLeft,
+    keepConnected,
+    rememberMessage,
+    switchRoom,
+    waitMilliseconds,
+} from './chat.js';
 import { createMessageElement } from './render.js';
 import { setupComposer } from './composer.js';
 import { openStream } from './stream.js';
@@ -24,6 +32,7 @@ const chatScreen = document.getElementById('chat-screen');
 const roomTitle = document.getElementById('room-title');
 const ownName = document.getElementById('own-name');
 const roomSelect = document.getElementById('room-select');
+const connectionStatus = document.getElementById('connection-status');
 const messageList = document.getElementById('message-list');
 const historyNotice = document.getElementById('history-notice');
 const composerElements = {
@@ -112,7 +121,7 @@ async function enterRoom(roomId) {
     if (isLeft(roomState)) {
         return;
     }
-    connectStream(roomState);
+    keepConnected(roomState, streamConnection);
 }
 
 // Wird aufgerufen, wenn der Benutzer oben einen anderen Raum wählt.
@@ -121,22 +130,26 @@ function handleRoomSelectChange() {
     composerElements.input.focus();
 }
 
-// Öffnet den Stream mit dem Cursor als Last-Event-ID. Der AbortController
-// des Raums kann ihn beim Wechsel beenden; dann endet die Leseschleife mit
-// einem Fehler, der hier still ignoriert wird. Andere Abbrüche stehen
-// vorerst nur in der Konsole; Statusanzeige und Neuverbindung kommen in
-// Schritt 11.
-async function connectStream(roomState) {
-    const options = { signal: roomState.abortController.signal };
-    try {
-        await openStream(roomState.roomId, roomState.lastEventId, handleStreamEvent, options);
-        console.info('Stream vom Server beendet');
-    } catch (error) {
-        if (isLeft(roomState)) {
-            return;
-        }
-        console.warn('Stream unterbrochen', error);
+// Zeigt oben den Zustand der Verbindung (S5). status kommt aus keepConnected:
+// connecting, connected oder lost mit der Wartezeit bis zum nächsten Versuch.
+function showConnectionStatus(status) {
+    connectionStatus.dataset.state = status.state;
+    if (status.state === 'connected') {
+        connectionStatus.textContent = '● Verbunden';
+    } else if (status.state === 'lost') {
+        connectionStatus.textContent = `Verbindung weg – neuer Versuch in ${status.retryInSeconds} s`;
+    } else {
+        connectionStatus.textContent = 'Verbinde …';
     }
+}
+
+// Lädt den Verlauf von vorn, wenn der Server den Cursor abgelehnt hat
+// (409 oder 400). Liste, Set und Cursor werden zuerst geleert.
+async function reloadHistory(roomState) {
+    clearMessages(roomState);
+    messageList.replaceChildren();
+    historyNotice.textContent = '';
+    await loadHistory(roomState);
 }
 
 // Zeigt eine Nachricht aus dem Stream an, wenn sie neu ist und in den Raum
@@ -210,6 +223,16 @@ function sendToCurrentRoom(content) {
     };
     return sendMessage(message);
 }
+
+// Was keepConnected von der Seite braucht. Im Test ersetzt chat.test.js
+// diese Teile durch eigene, damit nichts wirklich wartet oder verbindet.
+const streamConnection = {
+    openStream: openStream,
+    onEvent: handleStreamEvent,
+    onStatus: showConnectionStatus,
+    reloadHistory: reloadHistory,
+    wait: waitMilliseconds,
+};
 
 renderRoomChoice();
 renderRoomSelect();

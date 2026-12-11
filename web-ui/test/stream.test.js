@@ -121,3 +121,19 @@ test('Abbruch mitten im Stream meldet einen Fehler ohne Status', async () => {
     });
     assert.equal(events.length, 1);
 });
+
+// onOpen meldet die gelungene Verbindung, aber nur bei 200.
+test('onOpen wird nur bei 200 aufgerufen', async () => {
+    let openedWith200 = 0;
+    let openedWith502 = 0;
+    const onEvent = () => {};
+    const okFetch = createFakeFetch(200, createBody([], false));
+    const badFetch = createFakeFetch(502, null);
+
+    await openStream(ROOM_ID, null, onEvent, { fetchFunction: okFetch, onOpen: () => openedWith200++ });
+    const failing = openStream(ROOM_ID, null, onEvent, { fetchFunction: badFetch, onOpen: () => openedWith502++ });
+    await assert.rejects(failing);
+
+    assert.equal(openedWith200, 1);
+    assert.equal(openedWith502, 0);
+});

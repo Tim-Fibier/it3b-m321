@@ -457,7 +457,18 @@ Neuverbindung liefert 3 und 4 nochmals → jede genau einmal; der Versuch schick
 Nachrichten aus dem anderen Tab → «Verbindung weg», danach «Verbunden» in höchstens 10 s, beide
 Nachrichten genau einmal (A7, A8).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Eine Nachricht kann beim Nachholen aus der
+Datenbank und gleichzeitig live kommen; `acceptStreamEvent` filtert sie über `rememberMessage` und
+das `Set`. Bei 409 kennt der Server den Cursor nicht, warten hilft nicht, und mit Cursor käme wieder
+409; darum Verlauf neu laden und sofort ohne ID. Bei 502 bleibt der Cursor gültig, also warten und
+mit ID nochmals. Verbunden gilt erst nach `onOpen`, das `openStream` nach der Prüfung auf 200
+aufruft. Ergänzt: Der gateway antwortet auch bei gestopptem chat-service, mit 502; würde jede
+Antwort `failedAttempts` zurücksetzen, bliebe die Wartezeit bei 1 s. Zusätzlich zum Plan: Ein 400
+ohne Cursor wird normal abgewartet statt neu geladen, sonst gäbe es eine Schleife ohne Pause.
+Gegenprobe: Verbindet jeder Versuch ohne Cursor, scheitern 4 Tests, darunter der Pflichttest S5.
+Ergebnis: 61 von 61 Tests grün. Bei `docker compose restart chat-service` zeigt Anna nach 3,5 s
+«Verbindung weg», versucht es nach 1, 2 und 4 s und ist bei 11,8 s wieder verbunden, rund 2 s
+nachdem Ben wieder senden konnte. Bens zwei Nachrichten stehen genau einmal da (A7, A8).
 
 ---
 

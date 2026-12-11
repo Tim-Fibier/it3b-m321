@@ -15,6 +15,8 @@ import { createSseParser, parseChunk } from './sse-parser.js';
 // Das Promise erfüllt sich, wenn der Server den Stream ordentlich beendet,
 // und wird mit einem ApiError verworfen, wenn er nicht mit 200 antwortet oder
 // die Verbindung abbricht. Die Neuverbindung entscheidet der Aufrufer.
+// options.onOpen wird aufgerufen, sobald der Server mit 200 geantwortet hat:
+// Erst dann gilt die Verbindung als wiederhergestellt.
 // options.fetchFunction ist austauschbar für den Test.
 export async function openStream(roomId, lastEventId, onEvent, options = {}) {
     const fetchFunction = options.fetchFunction ?? fetch;
@@ -27,6 +29,9 @@ export async function openStream(roomId, lastEventId, onEvent, options = {}) {
     const response = await callServer(fetchFunction, url, requestOptions);
     if (response.status !== 200) {
         throw new ApiError(response.status, `Stream: HTTP ${response.status}`);
+    }
+    if (options.onOpen) {
+        options.onOpen();
     }
     await readEvents(response.body, onEvent);
 }
