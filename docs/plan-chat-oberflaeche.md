@@ -133,7 +133,18 @@ auf. Hier ist er noch mit `curl` prüfbar, ohne dass Code der Oberfläche mitspi
    der POST liefert nach dem Start wieder `202`, ohne den `gateway` neu zu starten.
 5. `docker compose restart gateway` bei gestopptem `chat-service`: nginx startet trotzdem.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Der `rewrite` macht aus
+`/api/stream?roomId=…` den Pfad `/stream?roomId=…`, weil `proxy_pass` mit einer Variablen das
+Präfix nicht selbst entfernt. Der `resolver` mit der Variablen lässt nginx auch ohne chat-service
+starten und findet ihn nach einem Neubau unter der neuen IP. Zu `proxy_buffering off` hatte ich die
+Lehrbuchantwort „sonst verzögert“ gegeben. Die Gegenprobe zeigte aber: Auch mit Puffer und auch mit
+HTTP/1.0 kam ein Ereignis nach 0,1 s an. Die Kommentare in `nginx.conf` nennen darum das
+Messergebnis und den eigentlichen Grund: Ohne Puffer reicht nginx jedes Stück sofort weiter, und
+hängen bliebe der Stream erst, wenn ein weiteres Modul wie gzip sammelt. Abbrechen würde nginx einen
+Stream ohne Daten nach 60 s (`proxy_read_timeout`); dagegen hilft der `:ping` alle 15 s. Ergebnis:
+Ein Ereignis kommt über den gateway nach 0,1 s an, `Last-Event-ID` kommt durch (2 von 2
+nachgeholt). Bei gestopptem chat-service liefert der POST 502, nach dem Start wieder 202 ohne
+Neustart des gateway. nginx startet auch ohne chat-service.
 
 ---
 
