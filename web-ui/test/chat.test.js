@@ -2,9 +2,10 @@
 // Der Pflichttest für S5 (Neuverbindung) kommt in Schritt 11 dazu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptStreamEvent, createRoomState, rememberMessage } from '../js/chat.js';
+import { acceptStreamEvent, createRoomState, isLeft, rememberMessage, switchRoom } from '../js/chat.js';
 
 const ROOM_ID = '01a56587-61ef-4653-9d52-bcf77f5d2f1a';
+const OTHER_ROOM_ID = '6508d119-1c9a-49ea-877f-3d92880dc6cc';
 
 // Ein frischer Raum kennt noch keine Nachricht und hat keinen Cursor.
 test('neuer Raum hat keine Nachrichten und keinen Cursor', () => {
@@ -90,6 +91,44 @@ test('Ereignis ohne gültiges JSON wird übersprungen', () => {
     const roomState = createRoomState(ROOM_ID);
 
     const result = acceptStreamEvent(roomState, { id: 'x', data: '{kaputt' });
+
+    assert.equal(result, null);
+    assert.equal(roomState.shownIds.size, 0);
+    assert.equal(roomState.lastEventId, null);
+});
+
+// Beim Wechsel wird der Stream des alten Raums abgebrochen, und der neue Raum
+// beginnt leer und ohne Cursor.
+test('Raumwechsel bricht den alten Raum ab und beginnt leer', () => {
+    const oldRoom = createRoomState(ROOM_ID);
+    rememberMessage(oldRoom, { id: 'a' });
+
+    const newRoom = switchRoom(oldRoom, OTHER_ROOM_ID);
+
+    assert.equal(oldRoom.abortController.signal.aborted, true);
+    assert.equal(isLeft(oldRoom), true);
+    assert.equal(newRoom.roomId, OTHER_ROOM_ID);
+    assert.equal(newRoom.shownIds.size, 0);
+    assert.equal(newRoom.lastEventId, null);
+    assert.equal(isLeft(newRoom), false);
+});
+
+// Beim ersten Betreten gibt es noch keinen alten Raum.
+test('erstes Betreten ohne alten Raum', () => {
+    const firstRoom = switchRoom(null, ROOM_ID);
+
+    assert.equal(firstRoom.roomId, ROOM_ID);
+    assert.equal(isLeft(firstRoom), false);
+});
+
+// Eine Nachricht aus einem anderen Raum wird nicht angezeigt und verändert
+// weder das Set noch den Cursor.
+test('Nachricht mit fremder roomId wird verworfen', () => {
+    const roomState = createRoomState(ROOM_ID);
+    const message = { id: 'fremd', roomId: OTHER_ROOM_ID, content: 'falscher Raum' };
+    const event = { id: 'fremd', data: JSON.stringify(message) };
+
+    const result = acceptStreamEvent(roomState, event);
 
     assert.equal(result, null);
     assert.equal(roomState.shownIds.size, 0);

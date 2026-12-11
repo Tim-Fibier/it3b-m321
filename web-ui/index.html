@@ -35,6 +35,11 @@
         <header class="chat-header">
             <h1 id="room-title"></h1>
             <span id="own-name" class="own-name"></span>
+            <!-- Raumwechsel ohne Neuladen (S4). Die Räume füllt js/main.js ein. -->
+            <label class="room-switch">
+                Raum wechseln:
+                <select id="room-select"></select>
+            </label>
         </header>
         <p id="history-notice" class="notice" role="status"></p>
         <!-- Der Verlauf, älteste Nachricht oben. Die Einträge baut js/render.js. -->

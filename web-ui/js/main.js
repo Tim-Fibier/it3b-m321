@@ -2,7 +2,7 @@
 import { ROOMS, findRoom } from './rooms.js';
 import { getSenderId, validateEntry } from './identity.js';
 import { ApiError, fetchHistory, sendMessage } from './api.js';
-import { acceptStreamEvent, createRoomState, rememberMessage } from './chat.js';
+import { acceptStreamEvent, isLeft, rememberMessage, switchRoom } from './chat.js';
 import { createMessageElement } from './render.js';
 import { setupComposer } from './composer.js';
 import { openStream } from './stream.js';
@@ -23,6 +23,7 @@ const entryError = document.getElementById('entry-error');
 const chatScreen = document.getElementById('chat-screen');
 const roomTitle = document.getElementById('room-title');
 const ownName = document.getElementById('own-name');
+const roomSelect = document.getElementById('room-select');
 const messageList = document.getElementById('message-list');
 const historyNotice = document.getElementById('history-notice');
 const composerElements = {
@@ -49,6 +50,16 @@ function renderRoomChoice() {
         label.appendChild(roomName);
 
         roomChoice.appendChild(label);
+    }
+}
+
+// Füllt die Raumwahl oben auf Bildschirm 2 mit denselben Räumen.
+function renderRoomSelect() {
+    for (const room of ROOMS) {
+        const option = document.createElement('option');
+        option.value = room.id;
+        option.textContent = room.name;
+        roomSelect.appendChild(option);
     }
 }
 
@@ -85,49 +96,72 @@ function showChatScreen() {
     composerElements.input.focus();
 }
 
-// Betritt einen Raum: leert die Liste, setzt den Titel, lädt den Verlauf
+// Betritt einen Raum, beim ersten Mal und bei jedem Wechsel (S4): bricht
+// Stream und Verlauf des alten Raums ab, leert die Liste, lädt den Verlauf
 // und öffnet danach den Stream. Erst der Verlauf, damit der Stream mit
 // dessen neuester Nachricht als Cursor nachholen kann, was dazwischen kam.
 async function enterRoom(roomId) {
+    const roomState = switchRoom(session.roomState, roomId);
+    session.roomState = roomState;
     session.room = findRoom(roomId);
-    session.roomState = createRoomState(roomId);
     roomTitle.textContent = session.room.name;
+    roomSelect.value = roomId;
     messageList.replaceChildren();
     historyNotice.textContent = '';
-    await loadHistory(session.roomState);
-    connectStream(session.roomState);
+    await loadHistory(roomState);
+    if (isLeft(roomState)) {
+        return;
+    }
+    connectStream(roomState);
 }
 
-// Öffnet den Stream mit dem Cursor als Last-Event-ID. Endet oder bricht der
-// Stream ab, steht das vorerst nur in der Konsole; Statusanzeige und
-// Neuverbindung kommen in Schritt 11.
+// Wird aufgerufen, wenn der Benutzer oben einen anderen Raum wählt.
+function handleRoomSelectChange() {
+    enterRoom(roomSelect.value);
+    composerElements.input.focus();
+}
+
+// Öffnet den Stream mit dem Cursor als Last-Event-ID. Der AbortController
+// des Raums kann ihn beim Wechsel beenden; dann endet die Leseschleife mit
+// einem Fehler, der hier still ignoriert wird. Andere Abbrüche stehen
+// vorerst nur in der Konsole; Statusanzeige und Neuverbindung kommen in
+// Schritt 11.
 async function connectStream(roomState) {
-    const onEvent = (event) => handleStreamEvent(roomState, event);
+    const options = { signal: roomState.abortController.signal };
     try {
-        await openStream(roomState.roomId, roomState.lastEventId, onEvent);
+        await openStream(roomState.roomId, roomState.lastEventId, handleStreamEvent, options);
         console.info('Stream vom Server beendet');
     } catch (error) {
+        if (isLeft(roomState)) {
+            return;
+        }
         console.warn('Stream unterbrochen', error);
     }
 }
 
-// Zeigt eine Nachricht aus dem Stream an, wenn sie neu ist. Eine schon
-// angezeigte (z. B. aus dem Verlauf nachgeholt) filtert acceptStreamEvent.
-function handleStreamEvent(roomState, event) {
-    const message = acceptStreamEvent(roomState, event);
+// Zeigt eine Nachricht aus dem Stream an, wenn sie neu ist und in den Raum
+// gehört, der gerade angezeigt wird. Darum immer session.roomState und nicht
+// der Zustand, mit dem der Stream geöffnet wurde.
+function handleStreamEvent(event) {
+    const message = acceptStreamEvent(session.roomState, event);
     if (message !== null) {
         appendMessage(message);
     }
 }
 
 // Lädt den Verlauf und zeigt ihn an, älteste oben. Schlägt das fehl, bleibt
-// die Liste leer und eine Meldung sagt warum.
+// die Liste leer und eine Meldung sagt warum. Wurde der Raum inzwischen
+// verlassen, wird die Antwort verworfen: Sie gehört nicht in die neue Liste.
 async function loadHistory(roomState) {
     try {
         const messages = await fetchHistory(roomState.roomId);
-        showMessages(roomState, messages);
+        if (!isLeft(roomState)) {
+            showMessages(roomState, messages);
+        }
     } catch (error) {
-        historyNotice.textContent = describeHistoryError(error);
+        if (!isLeft(roomState)) {
+            historyNotice.textContent = describeHistoryError(error);
+        }
     }
 }
 
@@ -178,5 +212,7 @@ function sendToCurrentRoom(content) {
 }
 
 renderRoomChoice();
+renderRoomSelect();
 entryForm.addEventListener('submit', handleEntrySubmit);
+roomSelect.addEventListener('change', handleRoomSelectChange);
 setupComposer(composerElements, sendToCurrentRoom);

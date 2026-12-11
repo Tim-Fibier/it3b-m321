@@ -8,12 +8,31 @@
 // sie nur einmal.
 // lastEventId: ID der neuesten angezeigten Nachricht. Mit ihr holt der Stream
 // später nach, was die Seite verpasst hat (Header Last-Event-ID).
+// abortController: bricht beim Verlassen des Raums den Stream und einen noch
+// laufenden Verlauf ab.
 export function createRoomState(roomId) {
     return {
         roomId: roomId,
         shownIds: new Set(),
         lastEventId: null,
+        abortController: new AbortController(),
     };
+}
+
+// Wechselt den Raum: bricht alles ab, was zum alten Raum gehört, und liefert
+// einen frischen Zustand für den neuen, mit leerem Set und ohne Cursor.
+// previousState ist null beim ersten Betreten.
+export function switchRoom(previousState, newRoomId) {
+    if (previousState !== null) {
+        previousState.abortController.abort();
+    }
+    return createRoomState(newRoomId);
+}
+
+// Sagt, ob der Zustand zu einem verlassenen Raum gehört. Antworten, die erst
+// nach dem Wechsel ankommen, werden dann verworfen.
+export function isLeft(roomState) {
+    return roomState.abortController.signal.aborted;
 }
 
 // Merkt sich eine Nachricht. Liefert true, wenn sie neu ist und angezeigt
@@ -28,12 +47,19 @@ export function rememberMessage(roomState, message) {
     return true;
 }
 
-// Nimmt ein Ereignis aus dem Stream an. Liefert die Nachricht, wenn sie neu
-// ist und angezeigt werden soll, sonst null: bei einer schon angezeigten
-// Nachricht oder bei data, das kein JSON ist.
+// Nimmt ein Ereignis aus dem Stream an. roomState ist der Zustand des Raums,
+// der gerade angezeigt wird. Liefert die Nachricht, wenn sie neu ist und
+// angezeigt werden soll, sonst null: bei einer schon angezeigten Nachricht,
+// bei data, das kein JSON ist, oder bei einer Nachricht aus einem anderen
+// Raum. Die letzte Prüfung ist die zweite Sicherung beim Raumwechsel
+// (Spezifikation S4): Selbst wenn ein alter Stream noch etwas liefert,
+// landet es nicht in der Liste des neuen Raums.
 export function acceptStreamEvent(roomState, event) {
     const message = parseMessage(event.data);
     if (message === null) {
+        return null;
+    }
+    if (message.roomId !== roomState.roomId) {
         return null;
     }
     const isNew = rememberMessage(roomState, message);

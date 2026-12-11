@@ -418,7 +418,16 @@ mit fremder `roomId` erzeugt kein Element. Im Browser: Tab 1 wechselt von Raum 2
 bleibt in Raum 2 und sendet → nichts davon in Tab 1; Tab 1 zeigt den Verlauf von Raum 1 und ist dort
 live (A6).
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `abort()` bricht den `fetch` des alten
+Raums ab; `reader.read()` wirft dann, und `connectStream` bleibt still, weil `isLeft` den gesetzten
+`signal.aborted` erkennt. Die Prüfung auf `roomId` fängt ab, was ein alter Stream noch liefert; das
+geht nur, weil `handleStreamEvent` mit `session.roomState` vergleicht, mit dem Zustand des alten
+Raums ginge die Nachricht durch. Nach `fetchHistory` wird `isLeft` geprüft, damit eine verspätete
+Antwort von A nicht an die Liste von B angehängt wird; ich hatte zuerst «überschreiben» gesagt.
+Gegenproben: ohne die `roomId`-Prüfung und ohne `abort()` scheitert je ein Test. Ergebnis: 50 von
+50 Tests grün. Im Browser wechselt Anna ohne Neuladen von Raum 2 nach Raum 1; der alte Stream endet
+mit `ERR_ABORTED`, Bens Nachricht in Raum 2 erscheint bei ihr nicht, eine Nachricht in Raum 1 kommt
+live, die Konsole bleibt beim Wechsel still (A6).
 
 ---
 
