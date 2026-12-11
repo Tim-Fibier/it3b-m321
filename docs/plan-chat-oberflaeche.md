@@ -348,7 +348,17 @@ mitten in einer Zeile enden; das lässt sich hier einzeln testen.
 ein Ereignis, das mitten in der `data:`-Zeile geteilt ankommt; `:verbunden` und `:ping` ergeben
 kein Ereignis; `retry:` wird ignoriert.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: Ein Stück kann mitten in einer Zeile
+enden; `buffer` hält die angefangene Zeile bis zum nächsten `\n` zurück, das halb gelesene Ereignis
+steckt in `id` und `dataLines` bis zur Leerzeile. `readField` entfernt genau ein Leerzeichen nach
+dem Doppelpunkt, darum ergeben `id:a` (Spring) und `id: a` dasselbe; `trim()` würde auch
+Leerzeichen entfernen, die zum Inhalt gehören. Eine Leerzeile beendet ein Ereignis. Ergänzt:
+`:ping` überspringt schon `processLine`; die Prüfung in `finishEvent` braucht es für die Leerzeile
+danach, sonst käme alle 15 s ein leeres Ereignis, an dem `JSON.parse` scheitern würde. Gegenprobe:
+Verarbeitet der Parser jedes Stück sofort, scheitern die zwei Tests mit geteilten Stücken.
+Ergebnis: 37 von 37 Tests grün. Ein echter Mitschnitt des Streams über den gateway (`id:` ohne
+Leerzeichen, `:ping`) ergibt ganz und in 7-Zeichen-Stücken dasselbe Ereignis. Am Code nichts
+geändert.
 
 ---
 
