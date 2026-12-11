@@ -1,13 +1,41 @@
 <!DOCTYPE html>
-<!-- Platzhalter, bis Schritt 5 die beiden Bildschirme baut. Er zeigt nur,
-     dass der gateway die Seite über localhost:8080 ausliefert. -->
+<!--
+  Die einzige Seite der Chat-Oberfläche. Sie hat zwei Bildschirme
+  (Spezifikation 3.1 und 3.2); sichtbar ist immer nur einer.
+  Der Inhalt des Chats entsteht in js/main.js.
+-->
 <html lang="de">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chat</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- type="module" erlaubt import zwischen den Dateien, ohne Build-Schritt. -->
+    <script type="module" src="js/main.js"></script>
 </head>
 <body>
-    <h1>Chat</h1>
-    <p>Die Oberfläche folgt.</p>
+    <!-- Bildschirm 1: Name eingeben und Raum wählen -->
+    <main id="entry-screen" class="entry-screen">
+        <h1>Chat</h1>
+        <form id="entry-form" class="entry-form" novalidate>
+            <label for="name-input">Dein Name:</label>
+            <input id="name-input" type="text" autocomplete="nickname">
+
+            <fieldset id="room-choice" class="room-choice">
+                <legend>Raum auswählen:</legend>
+            </fieldset>
+
+            <p id="entry-error" class="error-text" role="alert"></p>
+            <button type="submit">Betreten</button>
+        </form>
+    </main>
+
+    <!-- Bildschirm 2: der Chat. Verlauf und Eingabe folgen in den nächsten Schritten. -->
+    <main id="chat-screen" class="chat-screen" hidden>
+        <header class="chat-header">
+            <h1 id="room-title"></h1>
+            <span id="own-name" class="own-name"></span>
+        </header>
+    </main>
 </body>
 </html>

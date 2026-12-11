@@ -241,7 +241,17 @@ Seite den Platzhalter.
 bei vorhandenem Eintrag gleich und wird sonst neu erzeugt. Im Browser: leerer Name und Name mit 51
 Zeichen werden abgewiesen, gültiger Name mit Raum führt zu Bildschirm 2.
 
-**Geprüft und korrigiert:** _offen_
+**Geprüft und korrigiert:** Fragen zum Code beantwortet: `sessionStorage` gilt pro Tab, darum
+haben zwei Fenster mit gleichem Namen verschiedene `senderId`s; mit `localStorage` wären in beiden
+Fenstern alle Nachrichten «eigene». `storage` ist ein Parameter, damit der Test einen eigenen
+Speicher übergeben kann. Die Raum-UUIDs sind fest, damit alle Fenster im selben Raum landen und der
+Verlauf nach dem Neuladen gefunden wird. `[hidden]` mit `!important` verhindert, dass eine eigene
+`display`-Regel das Verstecken aufhebt. Korrigiert: Der Kommentar dazu sprach von einem
+`display: flex` «weiter unten», das es noch nicht gibt; er nennt jetzt den allgemeinen Grund.
+Gegenprobe: `>=` statt `>` bei der Länge lässt 2 Tests scheitern. Ergebnis: 13 von 13 Tests grün.
+Im Browser werden leerer Name, Name nur aus Leerzeichen, 51 Zeichen und fehlender Raum mit Meldung
+abgewiesen; «  Tim  » mit Raum 2 führt zu Bildschirm 2 mit «Raum 2» und «Tim». Die `senderId`
+bleibt nach dem Neuladen gleich. `package.json` und Tests liefert der gateway nicht aus (404).
 
 ---
 

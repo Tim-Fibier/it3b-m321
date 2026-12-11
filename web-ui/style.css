@@ -1,0 +1,96 @@
+/* Aussehen der Chat-Oberfläche. Das Layout des Chats selbst folgt in Schritt 12. */
+
+/* Der Browser versteckt hidden nur mit seiner eigenen, schwächsten Regel.
+   Jede eigene display-Regel, etwa display: flex für das Chat-Layout, würde
+   sie überschreiben, und beide Bildschirme wären gleichzeitig sichtbar. */
+[hidden] {
+    display: none !important;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #f3f4f6;
+    color: #1f2937;
+}
+
+/* Bildschirm 1: eine schmale Karte in der Mitte */
+.entry-screen {
+    max-width: 22rem;
+    margin: 4rem auto;
+    padding: 2rem;
+    background: #ffffff;
+    border-radius: 0.5rem;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+.entry-screen h1 {
+    margin-top: 0;
+    text-align: center;
+}
+
+.entry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.entry-form input[type="text"] {
+    padding: 0.5rem;
+    font-size: 1rem;
+}
+
+.room-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+.room-choice legend {
+    margin-bottom: 0.4rem;
+}
+
+.room-option {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    cursor: pointer;
+}
+
+/* Bleibt leer und nimmt keinen Platz ein, solange es keinen Fehler gibt. */
+.error-text {
+    margin: 0;
+    color: #b91c1c;
+}
+
+.error-text:empty {
+    display: none;
+}
+
+button {
+    padding: 0.6rem;
+    font-size: 1rem;
+    border: none;
+    border-radius: 0.3rem;
+    background: #2563eb;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+/* Bildschirm 2: vorerst nur die Kopfzeile */
+.chat-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    background: #ffffff;
+    border-bottom: 1px solid #d1d5db;
+}
+
+.chat-header h1 {
+    margin: 0;
+    font-size: 1.25rem;
+}
